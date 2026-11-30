@@ -776,19 +776,19 @@ window.addEventListener("keydown", (event) => {
                     const slot = day.slots.find(s => s.slot_start === targetStart);
 
                     if (!slot) {
-                        sliversHtml += `<div style="flex:1; border-radius:1px; background: rgba(255,255,255,0.06);"></div>`;
+                        sliversHtml += `<div class="heatmap-sliver"></div>`;
                     } else if (slot.is_pending) {
                         isPending = true;
                         hasAnySlot = true;
-                        sliversHtml += `<div style="flex:1; border-radius:1px; opacity:0.6; background: repeating-linear-gradient(-45deg, rgba(255,255,255,0.1), rgba(255,255,255,0.1) 2px, transparent 2px, transparent 4px);"></div>`;
+                        sliversHtml += `<div class="heatmap-sliver pending"></div>`;
                     } else {
                         hasAnySlot = true;
                         activeCount++;
                         sumScore += slot.focus_score;
-                        let bgColor = 'var(--accent-red)';
-                        if (slot.focus_score >= 80) bgColor = 'var(--accent-green)';
-                        else if (slot.focus_score >= 40) bgColor = 'var(--accent-yellow)';
-                        sliversHtml += `<div style="flex:1; border-radius:1px; background: ${bgColor};"></div>`;
+                        let colorClass = 'red';
+                        if (slot.focus_score >= 80) colorClass = 'green';
+                        else if (slot.focus_score >= 40) colorClass = 'yellow';
+                        sliversHtml += `<div class="heatmap-sliver ${colorClass}"></div>`;
                     }
                 }
                 
@@ -802,7 +802,7 @@ window.addEventListener("keydown", (event) => {
                     tooltipStr = `${hourStr} - Idle`;
                 }
                 
-                return `<div class="heatmap-cell" data-scroll-to="hour-row-${currentDateKey}-${hour}" style="cursor:pointer; display:flex; gap:2px; padding:3px;" data-tooltip="${tooltipStr}">
+                return `<div class="heatmap-cell" data-scroll-to="hour-row-${currentDateKey}-${hour}" data-tooltip="${tooltipStr}">
                     ${sliversHtml}
                 </div>`;
             }).join('');
@@ -1158,9 +1158,9 @@ window.addEventListener("keydown", (event) => {
                 const displayHour = hour % 12 === 0 ? 12 : hour % 12;
                 let slivers = '';
                 for (let i = 0; i < 6; i++) {
-                    slivers += `<div style="flex:1; border-radius:1px; background: rgba(255,255,255,0.06);"></div>`;
+                    slivers += `<div class="heatmap-sliver"></div>`;
                 }
-                return `<div class="heatmap-cell" style="display:flex; gap:2px; padding:3px;" data-tooltip="${displayHour} ${ampm} - Offline">${slivers}</div>`;
+                return `<div class="heatmap-cell" data-tooltip="${displayHour} ${ampm} - Offline">${slivers}</div>`;
             }).join('');
 
             // 24 offline rows
