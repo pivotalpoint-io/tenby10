@@ -515,7 +515,7 @@
         /* 24h Hourly Heatmap Bar styling */
         .heatmap-bar {
             display: grid;
-            grid-template-columns: repeat(24, 1fr);
+            grid-template-columns: repeat(24, minmax(0, 1fr));
             gap: 8px;
             margin-top: 0.4rem;
         }
@@ -527,6 +527,32 @@
             border: 1px solid rgba(255, 255, 255, 0.04);
             position: relative;
             cursor: pointer;
+            display: flex;
+            gap: 2px;
+            padding: 3px;
+        }
+
+        /* One sliver per 10-minute slot, six to an hour. */
+        .heatmap-sliver {
+            flex: 1;
+            min-width: 1px;
+            border-radius: 1px;
+            background: rgba(255, 255, 255, 0.06);
+        }
+        .heatmap-sliver.green { background: var(--accent-green); }
+        .heatmap-sliver.yellow { background: var(--accent-yellow); }
+        .heatmap-sliver.red { background: var(--accent-red); }
+        .heatmap-sliver.pending {
+            opacity: 0.6;
+            background: repeating-linear-gradient(-45deg, rgba(255, 255, 255, 0.1), rgba(255, 255, 255, 0.1) 2px, transparent 2px, transparent 4px);
+        }
+
+        /* With the spacing above, an hour cell in the 800px default window is
+           18px wide, and its padding, border and five 2px gaps take all 18px.
+           Below 1200px the spacing tightens so every sliver keeps its width. */
+        @media (max-width: 1200px) {
+            .heatmap-bar { gap: 4px; }
+            .heatmap-cell { gap: 1px; padding: 2px; }
         }
 
         .heatmap-cell.green {
