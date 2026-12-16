@@ -13,8 +13,8 @@ travels to tenby10; read rows 4 and 9 before you rely on that boundary. The othe
 BYOK inference: activity text (window titles included) sent directly to the LLM provider *you*
 configure (row 5) — fully on-device with local Ollama. Separately, the desktop app asks GitHub once
 a day whether a newer release exists, sending nothing that identifies you or the device (row 11);
-one switch turns it off. If you switch it on, and only then, the app also sends tenby10 a usage
-report once a day: seven fields about this install, with no identifier, and never your hours, apps
+one switch turns it off. If you switch on usage counts, and only then, the app also sends tenby10 a
+usage report once a day: seven fields about this install, with no identifier, and never your hours, apps
 or window titles (row 12).
 
 This guide maps each of those claims to the exact source that proves (or, honestly, does **not** yet
