@@ -9,8 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Days with recorded activity before the feedback card appears.
-pub const FEEDBACK_AFTER_ACTIVE_DAYS: u32 = 3;
+/// Days with recorded activity before the feedback card appears. Two, so the card asks
+/// people who came back after their first day.
+pub const FEEDBACK_AFTER_ACTIVE_DAYS: u32 = 2;
 
 /// What the home screen prompts have been told so far.
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone, Debug, PartialEq, Eq)]
@@ -19,7 +20,8 @@ pub struct PromptState {
     /// switch in Settings. It is asked once.
     #[serde(default)]
     pub usage_question_answered: bool,
-    /// Any of the feedback card's buttons was pressed. The card never comes back.
+    /// The card's "Star on GitHub" or "No thanks" was pressed, feedback was sent from the
+    /// form, or the form's "Email it instead" was used. The card never comes back.
     #[serde(default)]
     pub feedback_card_done: bool,
     /// The ISO week (`YYYY-Www`) this app first ran on this machine, as best known
@@ -34,7 +36,7 @@ pub struct PromptState {
 pub enum HomeCard {
     /// "Share usage counts?" (see `usage_report.rs`).
     UsageQuestion,
-    /// "How is tenby10 working for you?"
+    /// "What do you use tenby10 for?", which opens the feedback form.
     Feedback,
 }
 
@@ -155,12 +157,12 @@ mod tests {
     }
 
     #[test]
-    fn the_feedback_card_waits_for_three_active_days() {
+    fn the_feedback_card_waits_for_two_active_days() {
         for usage_on in [false, true] {
             let state = answered();
             assert_eq!(choose_card(&state, usage_on, 0), None);
-            assert_eq!(choose_card(&state, usage_on, 2), None);
-            assert_eq!(choose_card(&state, usage_on, 3), Some(HomeCard::Feedback));
+            assert_eq!(choose_card(&state, usage_on, 1), None);
+            assert_eq!(choose_card(&state, usage_on, 2), Some(HomeCard::Feedback));
             assert_eq!(choose_card(&state, usage_on, 40), Some(HomeCard::Feedback));
         }
     }
@@ -171,7 +173,7 @@ mod tests {
             feedback_card_done: true,
             ..answered()
         };
-        assert_eq!(choose_card(&done, false, 3), None);
+        assert_eq!(choose_card(&done, false, 2), None);
         assert_eq!(choose_card(&done, true, 400), None);
     }
 

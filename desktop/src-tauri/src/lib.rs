@@ -59,6 +59,7 @@ struct CaptureHealth {
     window_titles_ok: bool,
 }
 
+mod feedback;
 mod home_prompts;
 mod links;
 mod platform;
@@ -923,7 +924,8 @@ async fn get_home_card(
     .map_err(|e| format!("Task join error: {e}"))?
 }
 
-/// Ends the feedback card for good. Called by each of its three buttons.
+/// Ends the feedback card for good: "Star on GitHub", "No thanks", or the mail link
+/// from the feedback form. A confirmed send ends it in [`send_feedback`].
 #[tauri::command]
 async fn finish_feedback_card() -> Result<(), String> {
     tokio::task::spawn_blocking(|| {
@@ -934,6 +936,33 @@ async fn finish_feedback_card() -> Result<(), String> {
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// The body the feedback form would send now, built by [`feedback::feedback_body`],
+/// the same function the request uses. For "See exactly what is sent".
+#[tauri::command]
+fn preview_feedback(app: tauri::AppHandle, input: feedback::FeedbackInput) -> String {
+    feedback::feedback_body(&app.package_info().version.to_string(), &input)
+}
+
+/// Sends the feedback form, once, on the person's press. A confirmed send also ends
+/// the feedback card, wherever the form was opened from.
+#[tauri::command]
+async fn send_feedback(
+    app: tauri::AppHandle,
+    input: feedback::FeedbackInput,
+) -> Result<feedback::Outcome, String> {
+    let version = app.package_info().version.to_string();
+    let outcome = feedback::send(&version, &input).await;
+    if outcome == feedback::Outcome::Sent {
+        let _ = tokio::task::spawn_blocking(|| {
+            home_prompts::update(&home_prompts::state_path(), |state| {
+                state.feedback_card_done = true;
+            })
+        })
+        .await;
+    }
+    Ok(outcome)
 }
 
 /// What Settings shows about the usage report: whether it is on, the exact body that
@@ -1184,6 +1213,8 @@ pub fn run() {
             open_link,
             get_home_card,
             finish_feedback_card,
+            preview_feedback,
+            send_feedback,
             get_usage_report_status,
             set_usage_report_enabled,
             answer_usage_question,

@@ -592,6 +592,9 @@ document.getElementById("get-pairing-code-btn")?.addEventListener("click", (even
 
 // Settings footer: always there.
 document.getElementById("settings-feedback-link")?.addEventListener("click", (event) => {
+  openFeedbackDialog(event.currentTarget);
+});
+document.getElementById("settings-email-link")?.addEventListener("click", (event) => {
   openLink("feedback", event.currentTarget, "Opened in your mail app");
 });
 document.getElementById("settings-star-link")?.addEventListener("click", (event) => {
@@ -662,10 +665,8 @@ async function finishFeedbackCard(link) {
   const doneText = !link
     ? ""
     : !opened
-      ? "Couldn't open it. Settings has the same links at the bottom."
-      : link === "feedback"
-        ? "Thanks. Your mail app has a new message ready."
-        : "Thanks. The repository is open in your browser.";
+      ? "Couldn't open it. Settings has the same link at the bottom."
+      : "Thanks. The repository is open in your browser.";
   closeHomeCard("feedback-card", doneText);
 }
 
@@ -786,9 +787,279 @@ document.getElementById("usage-report-toggle")?.addEventListener("change", async
   }
 });
 
-document.getElementById("feedback-send-btn")?.addEventListener("click", () => finishFeedbackCard("feedback"));
+document.getElementById("feedback-send-btn")?.addEventListener("click", (event) => {
+  openFeedbackDialog(event.currentTarget);
+});
 document.getElementById("feedback-star-btn")?.addEventListener("click", () => finishFeedbackCard("repository"));
 document.getElementById("feedback-dismiss-btn")?.addEventListener("click", () => finishFeedbackCard(null));
+
+// The feedback form (src-tauri/src/feedback.rs). A dialog in this window. Nothing is
+// sent until Send is pressed, and Rust builds the body: the preview shows what it
+// builds. What is typed stays in the form while the app is open (in this page's
+// memory only) until it is sent.
+const feedbackDialog = document.getElementById("feedback-dialog");
+const feedbackForm = document.getElementById("feedback-form");
+const feedbackMessage = document.getElementById("feedback-message");
+const feedbackReplyTo = document.getElementById("feedback-reply-to");
+const feedbackSubmitBtn = document.getElementById("feedback-submit-btn");
+const feedbackProblem = document.getElementById("feedback-problem");
+const feedbackPreviewBox = document.getElementById("feedback-preview");
+const feedbackPreviewBtn = document.getElementById("feedback-preview-btn");
+const feedbackSent = document.getElementById("feedback-sent");
+const feedbackScroll = document.getElementById("feedback-scroll");
+const feedbackFooter = document.getElementById("feedback-footer");
+const FEEDBACK_MAX_CHARS = 2000;
+const FEEDBACK_COUNT_FROM = 1800;
+let feedbackUse = null;
+let feedbackSending = false;
+let feedbackOpener = null;
+
+function feedbackInput() {
+  return { use: feedbackUse, message: feedbackMessage.value, reply_to: feedbackReplyTo.value };
+}
+
+// The same light check Rust makes (feedback.rs, looks_like_email), never looser than
+// what the server accepts: no spaces and none of < > " , ; anywhere.
+function looksLikeEmail(address) {
+  return (
+    address.length <= 254 &&
+    /^[^\s@<>",;]+@[^\s@<>",;.][^\s@<>",;]*\.[^\s@<>",;]*[^\s@<>",;.]$/.test(address)
+  );
+}
+
+function feedbackHasContent() {
+  return feedbackUse !== null || feedbackMessage.value.trim() !== "";
+}
+
+// The buttons stay at the bottom while the fields scroll above them. A hairline over
+// the buttons shows while there is more below to scroll to.
+function updateFeedbackScrollEdge() {
+  const more = feedbackScroll.scrollHeight - feedbackScroll.scrollTop - feedbackScroll.clientHeight > 1;
+  feedbackFooter.classList.toggle("is-scrolled", more);
+}
+feedbackScroll.addEventListener("scroll", updateFeedbackScrollEdge, { passive: true });
+window.addEventListener("resize", () => {
+  if (feedbackDialog.open) updateFeedbackScrollEdge();
+});
+
+function updateFeedbackForm() {
+  feedbackSubmitBtn.disabled = feedbackSending || !feedbackHasContent();
+  const used = feedbackMessage.value.length;
+  document.getElementById("feedback-count").textContent =
+    used >= FEEDBACK_COUNT_FROM ? `${FEEDBACK_MAX_CHARS - used} characters left` : "";
+  if (!feedbackPreviewBox.hidden) refreshFeedbackPreview();
+  updateFeedbackScrollEdge();
+}
+
+async function refreshFeedbackPreview() {
+  const pre = feedbackPreviewBox.querySelector("pre");
+  try {
+    pre.textContent = formatUsageBody(await invoke("preview_feedback", { input: feedbackInput() }));
+  } catch (err) {
+    console.error("Failed to build the feedback preview:", err);
+    pre.textContent = "Couldn't show it just now. Please try again.";
+  }
+  updateFeedbackScrollEdge();
+}
+
+feedbackPreviewBtn.addEventListener("click", () => {
+  const opening = feedbackPreviewBox.hidden;
+  feedbackPreviewBox.hidden = !opening;
+  feedbackPreviewBtn.setAttribute("aria-expanded", String(opening));
+  feedbackPreviewBtn.innerText = opening ? "Hide what is sent" : "See exactly what is sent";
+  if (opening) {
+    feedbackPreviewBox.querySelector("pre").textContent = "Loading…";
+    refreshFeedbackPreview();
+  }
+  updateFeedbackScrollEdge();
+});
+
+// One choice at most. Picking the chosen one again clears it.
+feedbackForm.querySelectorAll('input[name="feedback-use"]').forEach((radio) => {
+  radio.addEventListener("click", () => {
+    if (feedbackUse === radio.value) {
+      radio.checked = false;
+      feedbackUse = null;
+    } else {
+      feedbackUse = radio.value;
+    }
+    updateFeedbackForm();
+  });
+});
+
+feedbackMessage.addEventListener("input", updateFeedbackForm);
+feedbackReplyTo.addEventListener("input", () => {
+  if (feedbackReplyTo.getAttribute("aria-invalid") === "true" && looksLikeEmail(feedbackReplyTo.value.trim())) {
+    showReplyToError("");
+  }
+  updateFeedbackForm();
+});
+
+function showReplyToError(text) {
+  document.getElementById("feedback-reply-to-error").textContent = text;
+  if (text) feedbackReplyTo.setAttribute("aria-invalid", "true");
+  else feedbackReplyTo.removeAttribute("aria-invalid");
+  updateFeedbackScrollEdge();
+}
+
+// The send button and the "not sent" buttons for each state of the form.
+function setFeedbackState(state) {
+  const failed = state === "failed" || state === "limited";
+  feedbackSubmitBtn.removeAttribute("aria-busy");
+  if (state === "sending") {
+    feedbackSubmitBtn.setAttribute("aria-busy", "true");
+    feedbackSubmitBtn.innerHTML = '<span class="feedback-spinner" aria-hidden="true"></span> Sending…';
+  } else {
+    feedbackSubmitBtn.textContent = failed ? "Try again" : "Send";
+  }
+  document.getElementById("feedback-copy-btn").hidden = !failed;
+  document.getElementById("feedback-mail-btn").hidden = !failed;
+  feedbackProblem.hidden = !failed;
+  feedbackProblem.textContent =
+    state === "limited"
+      ? "Too much feedback is arriving right now. Try again in an hour, or email it instead."
+      : failed
+        ? "It was not sent. Your text is still here."
+        : "";
+  feedbackForm.querySelectorAll("input, textarea, button").forEach((el) => {
+    if (el !== feedbackSubmitBtn) el.disabled = state === "sending";
+  });
+  document.getElementById("feedback-close-btn").disabled = state === "sending";
+  updateFeedbackForm();
+}
+
+function resetFeedbackForm() {
+  feedbackForm.reset();
+  feedbackUse = null;
+  showReplyToError("");
+  feedbackPreviewBox.hidden = true;
+  feedbackPreviewBtn.setAttribute("aria-expanded", "false");
+  feedbackPreviewBtn.innerText = "See exactly what is sent";
+  setFeedbackState("ready");
+}
+
+function openFeedbackDialog(opener) {
+  if (feedbackDialog.open) return;
+  feedbackOpener = opener || document.activeElement;
+  // A form that was sent starts fresh; one that was not keeps what was typed.
+  if (!feedbackSent.hidden) {
+    feedbackSent.hidden = true;
+    feedbackForm.hidden = false;
+    resetFeedbackForm();
+  } else {
+    setFeedbackState("ready");
+  }
+  document.body.classList.add("dialog-open");
+  feedbackDialog.showModal();
+  feedbackScroll.scrollTop = 0;
+  updateFeedbackScrollEdge();
+  const checked = feedbackForm.querySelector('input[name="feedback-use"]:checked');
+  (checked || feedbackForm.querySelector('input[name="feedback-use"]')).focus();
+}
+
+function closeFeedbackDialog() {
+  if (feedbackSending || !feedbackDialog.open) return;
+  feedbackDialog.close();
+}
+
+feedbackDialog.addEventListener("close", () => {
+  document.body.classList.remove("dialog-open");
+  if (feedbackOpener && document.contains(feedbackOpener)) feedbackOpener.focus();
+  feedbackOpener = null;
+});
+
+// Esc closes, except while a send is in flight.
+feedbackDialog.addEventListener("cancel", (event) => {
+  event.preventDefault();
+  closeFeedbackDialog();
+});
+
+// Tab and Shift+Tab stay inside the dialog.
+feedbackDialog.addEventListener("keydown", (event) => {
+  if (event.key !== "Tab") return;
+  const focusable = [...feedbackDialog.querySelectorAll("button, input, textarea")].filter(
+    (el) => !el.disabled && !el.closest("[hidden]") && el.offsetParent !== null &&
+      !(el.type === "radio" && !el.checked && feedbackForm.querySelector(`input[name="${el.name}"]:checked`))
+  );
+  // A radio group is one stop: the checked one, or the first when none is.
+  const stops = focusable.filter((el, i) =>
+    el.type !== "radio" || el.checked || !focusable.slice(0, i).some((p) => p.type === "radio" && p.name === el.name)
+  );
+  if (stops.length === 0) return;
+  const first = stops[0];
+  const last = stops[stops.length - 1];
+  if (event.shiftKey && document.activeElement === first) {
+    event.preventDefault();
+    last.focus();
+  } else if (!event.shiftKey && document.activeElement === last) {
+    event.preventDefault();
+    first.focus();
+  }
+});
+
+document.getElementById("open-feedback-btn")?.addEventListener("click", (event) => {
+  openFeedbackDialog(event.currentTarget);
+});
+document.getElementById("feedback-close-btn").addEventListener("click", closeFeedbackDialog);
+document.getElementById("feedback-cancel-btn").addEventListener("click", closeFeedbackDialog);
+document.getElementById("feedback-sent-close-btn").addEventListener("click", closeFeedbackDialog);
+
+feedbackForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  if (feedbackSending || !feedbackHasContent()) return;
+  const replyTo = feedbackReplyTo.value.trim();
+  if (replyTo && !looksLikeEmail(replyTo)) {
+    showReplyToError("That address doesn't look right. Check it, or leave it empty.");
+    feedbackReplyTo.focus();
+    return;
+  }
+  feedbackSending = true;
+  setFeedbackState("sending");
+  let outcome = "failed";
+  try {
+    outcome = await invoke("send_feedback", { input: feedbackInput() });
+  } catch (err) {
+    console.error("Failed to send feedback:", err);
+  }
+  feedbackSending = false;
+  if (outcome === "sent") {
+    document.getElementById("feedback-sent-reply").hidden = !replyTo;
+    resetFeedbackForm();
+    feedbackForm.hidden = true;
+    feedbackSent.hidden = false;
+    feedbackSent.querySelector(".feedback-sent-title").focus();
+    refreshHomeCard();
+    return;
+  }
+  setFeedbackState(outcome === "limited" ? "limited" : "failed");
+  feedbackSubmitBtn.focus();
+});
+
+document.getElementById("feedback-copy-btn").addEventListener("click", async (event) => {
+  const button = event.currentTarget;
+  const chosen = feedbackForm.querySelector('input[name="feedback-use"]:checked');
+  const text =
+    feedbackMessage.value.trim() ||
+    (chosen ? `What do you use tenby10 for? ${chosen.nextElementSibling.textContent}` : "");
+  try {
+    await navigator.clipboard.writeText(text);
+    flashButton(button, "Copied");
+  } catch (err) {
+    console.error("Failed to copy the feedback text:", err);
+    flashButton(button, "Couldn't copy it");
+  }
+});
+
+document.getElementById("feedback-mail-btn").addEventListener("click", async (event) => {
+  if (await openLink("feedback", event.currentTarget, "Opened in your mail app")) {
+    try {
+      await invoke("finish_feedback_card");
+    } catch (err) {
+      console.error("Failed to save the feedback card:", err);
+    }
+    refreshHomeCard();
+  }
+});
 
 if (backToDashboardBtn) {
   backToDashboardBtn.addEventListener("click", () => {
