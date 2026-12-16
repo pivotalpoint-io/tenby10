@@ -23,6 +23,7 @@
             <span class="status-dot"></span>
             <span id="status-text">Active</span>
           </div>
+          <button id="open-feedback-btn" class="header-text-btn" aria-haspopup="dialog">Feedback</button>
           <button id="goto-settings-btn" class="icon-btn" title="Settings">⚙️</button>
         </div>
       </header>
@@ -57,10 +58,10 @@
       </section>
 
       <section id="feedback-card" class="home-card" style="display: none;" aria-labelledby="feedback-card-title">
-        <h2 id="feedback-card-title" class="home-card-title">How is tenby10 working for you?</h2>
-        <p class="home-card-text">Tell us what works and what gets in the way. Your email goes to the person who builds it.</p>
+        <h2 id="feedback-card-title" class="home-card-title">What do you use tenby10 for?</h2>
+        <p class="home-card-text">Pick one, and add a line if you like. It goes to the person who builds tenby10.</p>
         <div class="home-card-actions">
-          <button id="feedback-send-btn" class="btn btn-sm btn-primary">Send feedback</button>
+          <button id="feedback-send-btn" class="btn btn-sm btn-primary" aria-haspopup="dialog">Tell us</button>
           <button id="feedback-star-btn" class="btn btn-sm btn-secondary">Star on GitHub</button>
           <button id="feedback-dismiss-btn" class="btn btn-sm btn-ghost">No thanks</button>
         </div>
@@ -391,7 +392,9 @@
       </div>
 
       <footer class="settings-footer">
-        <button id="settings-feedback-link" class="link-btn">Send feedback</button>
+        <button id="settings-feedback-link" class="link-btn" aria-haspopup="dialog">Send feedback</button>
+        <span aria-hidden="true">·</span>
+        <button id="settings-email-link" class="link-btn">Email us</button>
         <span aria-hidden="true">·</span>
         <button id="settings-star-link" class="link-btn">Star on GitHub</button>
       </footer>
@@ -406,5 +409,61 @@
     <iframe id="activity-frame" title="Activity Dashboard"></iframe>
   </div>
   <div id="slot-tooltip" class="slot-tooltip" role="tooltip" hidden></div>
+
+  <!-- Feedback form (src-tauri/src/feedback.rs). Nothing is sent until Send is
+       pressed. What is typed stays in this page while the app is open, never on disk. -->
+  <dialog id="feedback-dialog" class="feedback-dialog" aria-labelledby="feedback-dialog-title" aria-modal="true">
+    <div class="feedback-head">
+      <h2 id="feedback-dialog-title" class="feedback-title">Send feedback</h2>
+      <button type="button" id="feedback-close-btn" class="feedback-close" aria-label="Close">✕</button>
+    </div>
+
+    <form id="feedback-form" class="feedback-body" novalidate>
+      <fieldset class="feedback-field">
+        <legend class="feedback-label">What do you use tenby10 for?</legend>
+        <div class="feedback-chips">
+          <label class="feedback-chip"><input type="radio" name="feedback-use" value="client" /><span>Show a client my hours</span></label>
+          <label class="feedback-chip"><input type="radio" name="feedback-use" value="employer" /><span>My manager or company asked</span></label>
+          <label class="feedback-chip"><input type="radio" name="feedback-use" value="team" /><span>See my team's hours</span></label>
+          <label class="feedback-chip"><input type="radio" name="feedback-use" value="self" /><span>Track my own time</span></label>
+          <label class="feedback-chip"><input type="radio" name="feedback-use" value="trying" /><span>Just trying it</span></label>
+          <label class="feedback-chip"><input type="radio" name="feedback-use" value="other" /><span>Something else</span></label>
+        </div>
+      </fieldset>
+
+      <div class="feedback-field">
+        <label class="feedback-label" for="feedback-message">Anything you want to tell us</label>
+        <textarea id="feedback-message" maxlength="2000" rows="3" placeholder="What works, what doesn't, what you expected." aria-describedby="feedback-count"></textarea>
+        <p id="feedback-count" class="feedback-count" aria-live="polite"></p>
+      </div>
+
+      <div class="feedback-field">
+        <label class="feedback-label" for="feedback-reply-to">Email, if you want a reply</label>
+        <input id="feedback-reply-to" type="email" autocomplete="email" spellcheck="false" placeholder="you@example.com" aria-describedby="feedback-reply-to-error" />
+        <p id="feedback-reply-to-error" class="feedback-error" aria-live="polite"></p>
+      </div>
+
+      <div class="feedback-truth">
+        <p>Sends only what is above, the app's version and Mac or Windows. Nothing about your hours, apps or window titles.</p>
+        <button type="button" id="feedback-preview-btn" class="link-btn" aria-expanded="false" aria-controls="feedback-preview">See exactly what is sent</button>
+      </div>
+      <div id="feedback-preview" class="usage-preview-box" hidden><pre class="usage-preview"></pre><p class="usage-preview-note">The same fields and values as the request, shown one per line. The request sends them on one line.</p></div>
+
+      <div id="feedback-problem" class="feedback-problem" role="alert" hidden></div>
+
+      <div class="feedback-actions">
+        <button type="submit" id="feedback-submit-btn" class="btn btn-sm btn-primary" disabled>Send</button>
+        <button type="button" id="feedback-copy-btn" class="btn btn-sm btn-secondary" hidden>Copy my text</button>
+        <button type="button" id="feedback-mail-btn" class="btn btn-sm btn-secondary" hidden>Email it instead</button>
+        <button type="button" id="feedback-cancel-btn" class="btn btn-sm btn-ghost">Cancel</button>
+      </div>
+    </form>
+
+    <div id="feedback-sent" class="feedback-sent" hidden>
+      <p class="feedback-sent-title" tabindex="-1">Sent. Thank you.</p>
+      <p id="feedback-sent-reply" class="feedback-sent-text" hidden>We reply within a day.</p>
+      <button type="button" id="feedback-sent-close-btn" class="btn btn-sm btn-primary">Close</button>
+    </div>
+  </dialog>
 </body>
 </html>
