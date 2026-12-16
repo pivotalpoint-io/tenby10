@@ -87,10 +87,19 @@ pub fn clean_message(raw: &str) -> String {
     unified.trim().chars().take(MAX_MESSAGE_CHARS).collect()
 }
 
+/// Characters the server refuses anywhere in a reply address.
+const REFUSED_IN_ADDRESS: [char; 5] = ['<', '>', '"', ',', ';'];
+
 /// A light check: one `@`, something before it, a dot inside the part after it, no
-/// spaces. It catches typing slips; it does not prove the address exists.
+/// spaces and none of `<`, `>`, `"`, `,` or `;`, at most 254 characters. It is never
+/// looser than what the server accepts, so an address that passes here is not refused
+/// there. It catches typing slips; it does not prove the address exists.
 pub fn looks_like_email(address: &str) -> bool {
-    if address.chars().count() > MAX_ADDRESS_CHARS || address.chars().any(char::is_whitespace) {
+    if address.chars().count() > MAX_ADDRESS_CHARS
+        || address
+            .chars()
+            .any(|c| c.is_whitespace() || REFUSED_IN_ADDRESS.contains(&c))
+    {
         return false;
     }
     let mut parts = address.split('@');
@@ -327,9 +336,17 @@ mod tests {
             "name@example.",
             "na me@example.com",
             "a@b@example.com",
+            "a,b@example.com",
+            "\"maria\"@example.com",
+            "<name@example.com>",
+            "name@exa;mple.com",
+            "name@example.com,other@example.com",
         ] {
             assert!(!looks_like_email(bad), "{bad}");
         }
+        let longest = format!("a@{}.com", "b".repeat(MAX_ADDRESS_CHARS - 6));
+        assert!(looks_like_email(&longest));
+        assert!(!looks_like_email(&format!("a{longest}")), "255 characters");
         let with_bad_address = build_feedback(
             "1.0.0",
             &FeedbackInput {

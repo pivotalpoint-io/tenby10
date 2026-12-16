@@ -816,9 +816,13 @@ function feedbackInput() {
   return { use: feedbackUse, message: feedbackMessage.value, reply_to: feedbackReplyTo.value };
 }
 
-// The same light check Rust makes (feedback.rs, looks_like_email).
+// The same light check Rust makes (feedback.rs, looks_like_email), never looser than
+// what the server accepts: no spaces and none of < > " , ; anywhere.
 function looksLikeEmail(address) {
-  return address.length <= 254 && /^[^\s@]+@[^\s@.][^\s@]*\.[^\s@]*[^\s@.]$/.test(address);
+  return (
+    address.length <= 254 &&
+    /^[^\s@<>",;]+@[^\s@<>",;.][^\s@<>",;]*\.[^\s@<>",;]*[^\s@<>",;.]$/.test(address)
+  );
 }
 
 function feedbackHasContent() {
