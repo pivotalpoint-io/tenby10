@@ -806,6 +806,8 @@ const feedbackProblem = document.getElementById("feedback-problem");
 const feedbackPreviewBox = document.getElementById("feedback-preview");
 const feedbackPreviewBtn = document.getElementById("feedback-preview-btn");
 const feedbackSent = document.getElementById("feedback-sent");
+const feedbackScroll = document.getElementById("feedback-scroll");
+const feedbackFooter = document.getElementById("feedback-footer");
 const FEEDBACK_MAX_CHARS = 2000;
 const FEEDBACK_COUNT_FROM = 1800;
 let feedbackUse = null;
@@ -829,12 +831,24 @@ function feedbackHasContent() {
   return feedbackUse !== null || feedbackMessage.value.trim() !== "";
 }
 
+// The buttons stay at the bottom while the fields scroll above them. A hairline over
+// the buttons shows while there is more below to scroll to.
+function updateFeedbackScrollEdge() {
+  const more = feedbackScroll.scrollHeight - feedbackScroll.scrollTop - feedbackScroll.clientHeight > 1;
+  feedbackFooter.classList.toggle("is-scrolled", more);
+}
+feedbackScroll.addEventListener("scroll", updateFeedbackScrollEdge, { passive: true });
+window.addEventListener("resize", () => {
+  if (feedbackDialog.open) updateFeedbackScrollEdge();
+});
+
 function updateFeedbackForm() {
   feedbackSubmitBtn.disabled = feedbackSending || !feedbackHasContent();
   const used = feedbackMessage.value.length;
   document.getElementById("feedback-count").textContent =
     used >= FEEDBACK_COUNT_FROM ? `${FEEDBACK_MAX_CHARS - used} characters left` : "";
   if (!feedbackPreviewBox.hidden) refreshFeedbackPreview();
+  updateFeedbackScrollEdge();
 }
 
 async function refreshFeedbackPreview() {
@@ -845,6 +859,7 @@ async function refreshFeedbackPreview() {
     console.error("Failed to build the feedback preview:", err);
     pre.textContent = "Couldn't show it just now. Please try again.";
   }
+  updateFeedbackScrollEdge();
 }
 
 feedbackPreviewBtn.addEventListener("click", () => {
@@ -856,6 +871,7 @@ feedbackPreviewBtn.addEventListener("click", () => {
     feedbackPreviewBox.querySelector("pre").textContent = "Loading…";
     refreshFeedbackPreview();
   }
+  updateFeedbackScrollEdge();
 });
 
 // One choice at most. Picking the chosen one again clears it.
@@ -883,6 +899,7 @@ function showReplyToError(text) {
   document.getElementById("feedback-reply-to-error").textContent = text;
   if (text) feedbackReplyTo.setAttribute("aria-invalid", "true");
   else feedbackReplyTo.removeAttribute("aria-invalid");
+  updateFeedbackScrollEdge();
 }
 
 // The send button and the "not sent" buttons for each state of the form.
@@ -934,6 +951,8 @@ function openFeedbackDialog(opener) {
   }
   document.body.classList.add("dialog-open");
   feedbackDialog.showModal();
+  feedbackScroll.scrollTop = 0;
+  updateFeedbackScrollEdge();
   const checked = feedbackForm.querySelector('input[name="feedback-use"]:checked');
   (checked || feedbackForm.querySelector('input[name="feedback-use"]')).focus();
 }

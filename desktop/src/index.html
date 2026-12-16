@@ -419,6 +419,8 @@
     </div>
 
     <form id="feedback-form" class="feedback-body" novalidate>
+      <!-- The fields scroll; the title above and the buttons below stay in view. -->
+      <div id="feedback-scroll" class="feedback-scroll">
       <fieldset class="feedback-field">
         <legend class="feedback-label">What do you use tenby10 for?</legend>
         <div class="feedback-chips">
@@ -448,7 +450,9 @@
         <button type="button" id="feedback-preview-btn" class="link-btn" aria-expanded="false" aria-controls="feedback-preview">See exactly what is sent</button>
       </div>
       <div id="feedback-preview" class="usage-preview-box" hidden><pre class="usage-preview"></pre><p class="usage-preview-note">The same fields and values as the request, shown one per line. The request sends them on one line.</p></div>
+      </div>
 
+      <div id="feedback-footer" class="feedback-footer">
       <div id="feedback-problem" class="feedback-problem" role="alert" hidden></div>
 
       <div class="feedback-actions">
@@ -456,6 +460,7 @@
         <button type="button" id="feedback-copy-btn" class="btn btn-sm btn-secondary" hidden>Copy my text</button>
         <button type="button" id="feedback-mail-btn" class="btn btn-sm btn-secondary" hidden>Email it instead</button>
         <button type="button" id="feedback-cancel-btn" class="btn btn-sm btn-ghost">Cancel</button>
+      </div>
       </div>
     </form>
 

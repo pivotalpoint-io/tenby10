@@ -1245,8 +1245,7 @@ input:checked + .slider:before {
   margin: auto;
   width: min(560px, calc(100vw - 2rem));
   max-height: calc(100vh - 2rem);
-  overflow-y: auto;
-  overscroll-behavior: contain;
+  overflow: hidden;
   padding: 1rem 1.25rem 1.1rem;
   border-radius: 16px;
   border: 1px solid rgba(255, 255, 255, 0.12);
@@ -1306,10 +1305,47 @@ body.dialog-open {
   background: rgba(255, 255, 255, 0.08);
 }
 
+/* Title row on top, fields in the middle, buttons at the bottom. Only the middle
+   scrolls, so Send stays in view when the preview is open. */
 .feedback-body {
   display: flex;
   flex-direction: column;
+  gap: 0;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+
+.feedback-head {
+  flex-shrink: 0;
+}
+
+.feedback-scroll {
+  display: flex;
+  flex-direction: column;
   gap: 0.8rem;
+  flex: 1 1 auto;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  /* Room for focus rings, which a scrolling box would otherwise clip. */
+  margin: 0 -0.35rem;
+  padding: 0.2rem 0.35rem;
+}
+
+.feedback-footer {
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  flex-shrink: 0;
+  padding-top: 0.6rem;
+  border-top: 1px solid transparent;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+/* Shown only while there is more to scroll to above the buttons. */
+.feedback-footer.is-scrolled {
+  border-top-color: var(--border-card);
+  box-shadow: 0 -10px 16px -12px rgba(0, 0, 0, 0.6);
 }
 
 .feedback-body[hidden] {
