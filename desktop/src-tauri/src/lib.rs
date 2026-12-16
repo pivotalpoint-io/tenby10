@@ -44,6 +44,7 @@ struct CaptureHealth {
     window_titles_ok: bool,
 }
 
+mod links;
 mod platform;
 mod update_check;
 
@@ -873,6 +874,13 @@ fn open_update_page(app: tauri::AppHandle) -> Result<(), String> {
     update_check::open_release_page(&app)
 }
 
+/// Opens one of the app's fixed addresses in the browser or mail app. The window
+/// names the link; the address comes from [`links::Link`], never from the window.
+#[tauri::command]
+fn open_link(app: tauri::AppHandle, link: links::Link) -> Result<(), String> {
+    links::open(&app, link)
+}
+
 /// The "Check for updates" switch. Saved on its own, so it takes effect without the
 /// rest of the settings form.
 #[tauri::command]
@@ -1031,6 +1039,7 @@ pub fn run() {
             get_max_prompt_bytes,
             get_available_update,
             open_update_page,
+            open_link,
             set_update_check_enabled,
             check_permissions,
             get_capture_health,

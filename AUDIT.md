@@ -258,6 +258,14 @@ What the cloud receives is category- and count-level summaries, hashes, your con
 connect an AI — three or four sentences per day describing the work. It never receives the raw
 keystrokes, screens, or window titles behind any of it.
 
+**Links the app opens in your browser.** Some buttons open a page: the dashboard page where a
+pairing code is made, `https://tenby10.pivotalpoint.io/dashboard/add-device` (Settings → Connect →
+**Get a pairing code**), and the newest release on GitHub (item 4). Each address is fixed in the
+code, in [links.rs](desktop/src-tauri/src/links.rs) and as `RELEASE_PAGE` in
+[update_check.rs](desktop/src-tauri/src/update_check.rs). The window names which link to open and
+cannot hand over an address of its own. A link opens only when you press its button, and it is
+your browser that loads it: the app requests none of these addresses itself.
+
 ---
 
 ## 3. Screen capture: there isn't any
@@ -662,7 +670,8 @@ grep -rn "KeyPress" daemon/src/
 #    sync, only when enrolled). The dashboard font is inlined, so the dashboard makes no requests.
 grep -rniE "reqwest|\.post\(|\.get\(|https?://" daemon/src/
 #    The desktop shell adds one request, the update check (§2 item 4). Expect hits in update_check.rs
-#    only (its URLs, its one `.get(` and its tests); lib.rs shows only comments and a test's map lookup.
+#    (its URLs, its one `.get(` and its tests) and links.rs (the fixed address a button opens in your
+#    browser, and its tests; no request); lib.rs shows only comments and a test's map lookup.
 grep -rnE "reqwest|\.post\(|\.get\(|https://" desktop/src-tauri/src/
 
 # 3. Every tenby10 endpoint the client can reach. §2 inventories exactly five; this must print those

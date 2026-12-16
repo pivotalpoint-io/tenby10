@@ -223,6 +223,12 @@ async function checkStatus() {
     isEnrolled = status.enrolled;
     updateTrackingUI(status.tracking_active);
 
+    // Pairing prompts show only while this computer is not paired.
+    const connectRow = document.getElementById("connect-row");
+    if (connectRow) connectRow.style.display = isEnrolled ? "none" : "flex";
+    const pairingCodeBtn = document.getElementById("get-pairing-code-btn");
+    if (pairingCodeBtn) pairingCodeBtn.style.display = isEnrolled ? "none" : "flex";
+
     if (enrollmentDetails) {
       if (isEnrolled) {
         enrollmentDetails.style.display = "flex";
@@ -526,16 +532,55 @@ async function loadAgentConfig() {
 }
 
 // View Switches
-if (gotoSettingsBtn) {
-  gotoSettingsBtn.addEventListener("click", async () => {
-    dashboardView.style.display = "none";
-    settingsView.style.display = "flex";
-    await loadAgentConfig();
-    // Normalize to the first tab so its content + Save button state are correct on open.
-    const firstTab = document.querySelector(".tab-btn");
-    if (firstTab) firstTab.click();
-  });
+// Opens Settings on `tabId`, or on the first tab, so its content and Save button
+// state are correct on open.
+async function openSettings(tabId) {
+  dashboardView.style.display = "none";
+  settingsView.style.display = "flex";
+  await loadAgentConfig();
+  const tab =
+    (tabId && document.querySelector(`.tab-btn[data-tab="${tabId}"]`)) ||
+    document.querySelector(".tab-btn");
+  if (tab) tab.click();
+  return tab;
 }
+
+if (gotoSettingsBtn) {
+  gotoSettingsBtn.addEventListener("click", () => openSettings());
+}
+
+// Opens one of the app's fixed addresses in the browser or mail app (see
+// src-tauri/src/links.rs). The window names the link; the address lives in Rust.
+// The pressed button says for a moment what happened.
+async function openLink(link, button, openedText = "Opened in your browser") {
+  try {
+    await invoke("open_link", { link });
+    if (button) flashButton(button, openedText);
+    return true;
+  } catch (err) {
+    console.error(`Failed to open ${link}:`, err);
+    if (button) flashButton(button, "Couldn't open it");
+    return false;
+  }
+}
+
+function flashButton(button, text) {
+  if (!button.dataset.label) button.dataset.label = button.innerText;
+  button.innerText = text;
+  clearTimeout(button.flashTimer);
+  button.flashTimer = setTimeout(() => {
+    button.innerText = button.dataset.label;
+  }, 2000);
+}
+
+document.getElementById("connect-row-btn")?.addEventListener("click", async () => {
+  const tab = await openSettings("tab-saas");
+  if (tab) tab.focus();
+});
+
+document.getElementById("get-pairing-code-btn")?.addEventListener("click", (event) => {
+  openLink("pairing_page", event.currentTarget);
+});
 
 if (backToDashboardBtn) {
   backToDashboardBtn.addEventListener("click", () => {

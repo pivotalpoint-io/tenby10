@@ -1025,3 +1025,48 @@ input:checked + .slider:before {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.15) !important;
 }
+
+/* Keyboard focus for buttons, so the home rows and settings links can be reached
+   without a mouse. */
+.btn:focus-visible,
+.link-btn:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+/* Home screen: the connect row (shown while this computer is not paired). */
+.home-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.85rem 1.1rem;
+  border-radius: 14px;
+  background: rgba(59, 130, 246, 0.06);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  animation: fadeIn 0.3s ease-out;
+}
+
+.home-row-text {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+}
+
+.home-row-title {
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.home-row-desc {
+  font-size: 0.78rem;
+  color: var(--text-muted);
+  line-height: 1.4;
+}
+
+.home-row .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}

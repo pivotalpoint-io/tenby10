@@ -61,6 +61,15 @@
         <button id="open-dashboard-btn" class="dashboard-link">See every ten-minute record ↗</button>
       </div>
 
+      <!-- Connect row: shown only while this computer is not paired -->
+      <div id="connect-row" class="home-row" style="display: none;">
+        <div class="home-row-text">
+          <span class="home-row-title">Share these hours</span>
+          <span class="home-row-desc">Pair this computer to get a link your client or manager can check. Nobody sees your hours until you share one.</span>
+        </div>
+        <button id="connect-row-btn" class="btn btn-sm btn-secondary">Connect this computer</button>
+      </div>
+
       <!-- Secondary Metrics Grid -->
       <div class="metrics-grid">
         <div class="metric-item">
@@ -305,6 +314,7 @@
         <div id="tab-saas" class="tab-content" style="display: none;">
           <h3>Connect this device</h3>
           <p class="desc">Get a pairing code from your tenby10 dashboard and paste it here to link this device to your account. Nobody sees your hours until you share a link.</p>
+          <button id="get-pairing-code-btn" class="btn btn-sm btn-secondary" style="display: none; align-self: flex-start;">Get a pairing code ↗</button>
 
           <form id="enroll-form" class="form-group" style="margin-top: 1rem;">
             <label class="input-label" for="enroll-input">Pairing code</label>
