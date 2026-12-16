@@ -24,6 +24,8 @@ Windows installers ship with every release too, but they are **not code-signed y
 
 Uninstalling with `brew uninstall --cask tenby10` leaves your ledger under `~/.tenby10` alone, because it is your record and not ours. `--zap` deletes it.
 
+If tenby10 is useful to you, a star on this repository helps other people find it.
+
 ---
 
 ## 🚀 Key Features

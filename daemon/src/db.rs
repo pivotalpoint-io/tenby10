@@ -2446,6 +2446,20 @@ impl Database {
         Ok(slots)
     }
 
+    /// How many local calendar days from `from` on have at least one logged ten-minute
+    /// record: a slot with a focus score above zero, the same "logged" the home screen
+    /// counts. A count of days and nothing more. Read by the desktop app's home screen.
+    pub fn count_active_days(&self, from: i64) -> Result<u32> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT COUNT(DISTINCT date(slot_start, 'unixepoch', 'localtime'))
+             FROM slot_summaries
+             WHERE focus_score > 0 AND slot_start >= ?1",
+            params![from],
+            |row| row.get::<_, u32>(0),
+        )
+    }
+
     /// Retrieve all raw minute logs within the specified slot window [slot_start, slot_start + 600).
     pub fn get_minute_logs_for_slot(&self, slot_start: i64) -> Result<Vec<MinuteLogData>> {
         self.get_minute_logs_between(slot_start, slot_start + 600)
@@ -5187,5 +5201,36 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|CONFIGHASH|PARE
 
         assert!(db.verify_summary_chain("").unwrap().is_ok());
         assert!(db.verify_ledger_integrity("").unwrap().is_ok());
+    }
+
+    /// A slot near noon on local day `day`, counted from a fixed date.
+    fn local_noon_slot(day: i64) -> i64 {
+        let (start, _) = local_day_bounds(1_786_800_000 + day * 86_400);
+        let t = start + 12 * 3_600;
+        t - t.rem_euclid(600)
+    }
+
+    #[test]
+    fn test_active_days_count_local_days_with_a_logged_record() {
+        let db = create_test_db();
+        assert_eq!(db.count_active_days(0).unwrap(), 0);
+
+        let noon = local_noon_slot;
+        // Day 0: two logged slots, counted once.
+        db.insert_slot_summary(noon(0), 80, 8, 2, 100, 10, "{}", None, "", None)
+            .unwrap();
+        db.insert_slot_summary(noon(0) + 600, 50, 5, 5, 40, 4, "{}", None, "", None)
+            .unwrap();
+        // Day 1: only a fully idle slot. A record, but no activity.
+        db.insert_slot_summary(noon(1), 0, 0, 10, 0, 0, "{}", None, "", None)
+            .unwrap();
+        // Day 2: one logged slot.
+        db.insert_slot_summary(noon(2), 30, 3, 7, 20, 2, "{}", None, "", None)
+            .unwrap();
+
+        assert_eq!(db.count_active_days(0).unwrap(), 2);
+        let (day2_start, _) = local_day_bounds(noon(2));
+        assert_eq!(db.count_active_days(day2_start).unwrap(), 1);
+        assert_eq!(db.count_active_days(noon(2) + 600).unwrap(), 0);
     }
 }

@@ -582,10 +582,91 @@ document.getElementById("get-pairing-code-btn")?.addEventListener("click", (even
   openLink("pairing_page", event.currentTarget);
 });
 
+// Settings footer: always there.
+document.getElementById("settings-feedback-link")?.addEventListener("click", (event) => {
+  openLink("feedback", event.currentTarget, "Opened in your mail app");
+});
+document.getElementById("settings-star-link")?.addEventListener("click", (event) => {
+  openLink("repository", event.currentTarget);
+});
+
+// Optional home card. Rust decides which one, if any (get_home_card); this only
+// shows it. `homeCardBusy` keeps a refresh from pulling a card away while it is
+// saying thanks.
+const HOME_CARDS = { feedback: "feedback-card" };
+let homeCardBusy = false;
+
+async function refreshHomeCard() {
+  if (homeCardBusy) return;
+  try {
+    const card = await invoke("get_home_card");
+    for (const [kind, id] of Object.entries(HOME_CARDS)) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = kind === card ? "flex" : "none";
+    }
+  } catch (err) {
+    console.error("Failed to read the home card:", err);
+  }
+}
+
+// Ends a card: says `doneText` for a moment (or nothing), then hides it and asks
+// for the next one.
+function closeHomeCard(id, doneText) {
+  const card = document.getElementById(id);
+  if (!card) return;
+  const done = card.querySelector(".home-card-done");
+  const actions = card.querySelector(".home-card-actions");
+  const hide = () => {
+    card.style.display = "none";
+    if (done) done.textContent = "";
+    if (actions) actions.style.display = "flex";
+    homeCardBusy = false;
+    refreshHomeCard();
+  };
+  if (!doneText) {
+    hide();
+    return;
+  }
+  homeCardBusy = true;
+  if (actions) actions.style.display = "none";
+  if (done) done.textContent = doneText;
+  setTimeout(hide, 2500);
+}
+
+async function finishFeedbackCard(link) {
+  let opened = true;
+  if (link) {
+    try {
+      await invoke("open_link", { link });
+    } catch (err) {
+      console.error(`Failed to open ${link}:`, err);
+      opened = false;
+    }
+  }
+  try {
+    await invoke("finish_feedback_card");
+  } catch (err) {
+    console.error("Failed to save the feedback card:", err);
+  }
+  const doneText = !link
+    ? ""
+    : !opened
+      ? "Couldn't open it. Settings has the same links at the bottom."
+      : link === "feedback"
+        ? "Thanks. Your mail app has a new message ready."
+        : "Thanks. The repository is open in your browser.";
+  closeHomeCard("feedback-card", doneText);
+}
+
+document.getElementById("feedback-send-btn")?.addEventListener("click", () => finishFeedbackCard("feedback"));
+document.getElementById("feedback-star-btn")?.addEventListener("click", () => finishFeedbackCard("repository"));
+document.getElementById("feedback-dismiss-btn")?.addEventListener("click", () => finishFeedbackCard(null));
+
 if (backToDashboardBtn) {
   backToDashboardBtn.addEventListener("click", () => {
     dashboardView.style.display = "flex";
     settingsView.style.display = "none";
+    refreshHomeCard();
     // Metrics freeze while Settings is open (the interval guard requires the dashboard
     // view to be visible), so snap them back to current on return instead of waiting up
     // to 10s for the next tick.
@@ -1043,6 +1124,7 @@ if (fixPermissionsBtn) {
 checkStatus();
 checkPermissionsStatus();
 checkCaptureHealth();
+refreshHomeCard();
 
 // Refresh whenever the window regains focus, so a backgrounded window snaps to
 // current the moment it is looked at. The WebView's setInterval is throttled/paused
@@ -1057,6 +1139,7 @@ function refreshOnFocus() {
   // startup snapshot forever (never updating on focus, the 10s loop, or a new day).
   if (dashboardView.style.display === "flex") {
     refreshMetrics();
+    refreshHomeCard();
   }
 }
 // Native OS focus event from Rust (fires reliably on app reactivation, where the DOM

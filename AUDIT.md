@@ -258,13 +258,23 @@ What the cloud receives is category- and count-level summaries, hashes, your con
 connect an AI — three or four sentences per day describing the work. It never receives the raw
 keystrokes, screens, or window titles behind any of it.
 
-**Links the app opens in your browser.** Some buttons open a page: the dashboard page where a
-pairing code is made, `https://tenby10.pivotalpoint.io/dashboard/add-device` (Settings → Connect →
-**Get a pairing code**), and the newest release on GitHub (item 4). Each address is fixed in the
-code, in [links.rs](desktop/src-tauri/src/links.rs) and as `RELEASE_PAGE` in
-[update_check.rs](desktop/src-tauri/src/update_check.rs). The window names which link to open and
-cannot hand over an address of its own. A link opens only when you press its button, and it is
-your browser that loads it: the app requests none of these addresses itself.
+**Links the app opens in your browser or mail app.** Some buttons open a page or a new email:
+- the dashboard page where a pairing code is made,
+  `https://tenby10.pivotalpoint.io/dashboard/add-device` (Settings → Connect → **Get a pairing
+  code**);
+- this repository, `https://github.com/pivotalpoint-io/tenby10` (**Star on GitHub**);
+- a new email to `tenby10@pivotalpoint.io` (**Send feedback**). Its subject names the app version
+  and your operating system, and the body is empty. It goes nowhere until you send it from your
+  mail app;
+- the newest release on GitHub (item 4).
+
+Each address is fixed in the code, in [links.rs](desktop/src-tauri/src/links.rs) and as
+`RELEASE_PAGE` in [update_check.rs](desktop/src-tauri/src/update_check.rs). The window names which
+link to open and cannot hand over an address of its own: it is not granted the opener plugin's own
+commands ([default.json](desktop/src-tauri/capabilities/default.json) lists only `core:default`),
+so the Rust side is the only place that opens anything. A link opens only when you press its
+button, and it is your browser or mail app that loads it: the app requests none of these addresses
+itself.
 
 ---
 
@@ -670,7 +680,7 @@ grep -rn "KeyPress" daemon/src/
 #    sync, only when enrolled). The dashboard font is inlined, so the dashboard makes no requests.
 grep -rniE "reqwest|\.post\(|\.get\(|https?://" daemon/src/
 #    The desktop shell adds one request, the update check (§2 item 4). Expect hits in update_check.rs
-#    (its URLs, its one `.get(` and its tests) and links.rs (the fixed address a button opens in your
+#    (its URLs, its one `.get(` and its tests) and links.rs (the fixed addresses buttons open in your
 #    browser, and its tests; no request); lib.rs shows only comments and a test's map lookup.
 grep -rnE "reqwest|\.post\(|\.get\(|https://" desktop/src-tauri/src/
 

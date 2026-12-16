@@ -44,6 +44,7 @@ struct CaptureHealth {
     window_titles_ok: bool,
 }
 
+mod home_prompts;
 mod links;
 mod platform;
 mod update_check;
@@ -881,6 +882,41 @@ fn open_link(app: tauri::AppHandle, link: links::Link) -> Result<(), String> {
     links::open(&app, link)
 }
 
+/// The one optional card the home screen shows, if any. Decided in
+/// [`home_prompts::choose_card`]; the window only shows what it is told.
+#[tauri::command]
+async fn get_home_card(
+    db: tauri::State<'_, Arc<daemon::db::Database>>,
+) -> Result<Option<home_prompts::HomeCard>, String> {
+    let db = db.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let state = home_prompts::load(&home_prompts::state_path());
+        // The count only matters while the feedback card is still to come.
+        let active_days = if state.feedback_card_done {
+            0
+        } else {
+            db.count_active_days(0)
+                .map_err(|e| format!("Database error: {e}"))?
+        };
+        Ok(home_prompts::choose_card(&state, active_days))
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// Ends the feedback card for good. Called by each of its three buttons.
+#[tauri::command]
+async fn finish_feedback_card() -> Result<(), String> {
+    tokio::task::spawn_blocking(|| {
+        home_prompts::update(&home_prompts::state_path(), |state| {
+            state.feedback_card_done = true;
+        })
+        .map(|_| ())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))?
+}
+
 /// The "Check for updates" switch. Saved on its own, so it takes effect without the
 /// rest of the settings form.
 #[tauri::command]
@@ -1040,6 +1076,8 @@ pub fn run() {
             get_available_update,
             open_update_page,
             open_link,
+            get_home_card,
+            finish_feedback_card,
             set_update_check_enabled,
             check_permissions,
             get_capture_health,

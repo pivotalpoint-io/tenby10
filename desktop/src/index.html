@@ -70,6 +70,18 @@
         <button id="connect-row-btn" class="btn btn-sm btn-secondary">Connect this computer</button>
       </div>
 
+      <!-- Optional cards: at most one shows, chosen by get_home_card (home_prompts.rs) -->
+      <section id="feedback-card" class="home-card" style="display: none;" aria-labelledby="feedback-card-title">
+        <h2 id="feedback-card-title" class="home-card-title">How is tenby10 working for you?</h2>
+        <p class="home-card-text">Tell us what works and what gets in the way. Your email goes to the person who builds it.</p>
+        <div class="home-card-actions">
+          <button id="feedback-send-btn" class="btn btn-sm btn-primary">Send feedback</button>
+          <button id="feedback-star-btn" class="btn btn-sm btn-secondary">Star on GitHub</button>
+          <button id="feedback-dismiss-btn" class="btn btn-sm btn-ghost">No thanks</button>
+        </div>
+        <p class="home-card-done" role="status" aria-live="polite"></p>
+      </section>
+
       <!-- Secondary Metrics Grid -->
       <div class="metrics-grid">
         <div class="metric-item">
@@ -349,6 +361,12 @@
           Save Settings
         </button>
       </div>
+
+      <footer class="settings-footer">
+        <button id="settings-feedback-link" class="link-btn">Send feedback</button>
+        <span aria-hidden="true">·</span>
+        <button id="settings-star-link" class="link-btn">Star on GitHub</button>
+      </footer>
     </div>
   </main>
 
