@@ -20,7 +20,8 @@ pub struct PromptState {
     /// switch in Settings. It is asked once.
     #[serde(default)]
     pub usage_question_answered: bool,
-    /// Any of the feedback card's buttons was pressed. The card never comes back.
+    /// The card's "Star on GitHub" or "No thanks" was pressed, feedback was sent from the
+    /// form, or the form's "Email it instead" was used. The card never comes back.
     #[serde(default)]
     pub feedback_card_done: bool,
     /// The ISO week (`YYYY-Www`) this app first ran on this machine, as best known

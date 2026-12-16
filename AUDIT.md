@@ -15,7 +15,8 @@ configure (row 5) — fully on-device with local Ollama. Separately, the desktop
 a day whether a newer release exists, sending nothing that identifies you or the device (row 11);
 one switch turns it off. If you switch on usage counts, and only then, the app also sends tenby10 a
 usage report once a day: seven fields about this install, with no identifier, and never your hours, apps
-or window titles (row 12).
+or window titles (row 12). When you press Send in the feedback form, the app sends tenby10 what you
+put in the form, with the app's version and operating system, once (row 13).
 
 This guide maps each of those claims to the exact source that proves (or, honestly, does **not** yet
 prove) it. Every reference is `file:line` and is meant to be opened and read directly — do not take
@@ -52,6 +53,7 @@ auditable; the cloud portal is not part of this repository.
 | 10 | Anyone you share a link with, a client or a manager, sees only what you uploaded: never your screen, window titles, URLs or what you typed | ✅ Bounded by §2; the page itself is rendered by the cloud | §7 lists what the page shows and when new hours appear; commands 3 to 5 in How to verify prove the bound |
 | 11 | The update check sends nothing that identifies you or this device, installs nothing, and can be turned off | ✅ Verified | One unauthenticated `GET` of GitHub's public latest-release API, at most once a day, with a fixed `User-Agent` and no query, cookies, device ID or installed version ([update_check.rs](desktop/src-tauri/src/update_check.rs)). The version comparison happens locally; a newer release only shows a banner and a tray item that open the release page. Off when `disable_update_check` is set (Settings → Connect → Check for updates). §2 item 4 |
 | 12 | The usage report is off unless you switch it on, and sends seven fields and no identifier | ✅ Verified | One `POST` to the tenby10 cloud's `/api/v1/usage`, at most once a day, only while `share_usage_counts` is true ([usage_report.rs](desktop/src-tauri/src/usage_report.rs)). Off by default; a missing or unreadable setting means off; development builds never send. The body is built in one place (`build_report`): schema, app version, operating system, install week, setup stage, days with activity in the last 7, and whether AI is on. No install ID, account, device ID or key, and never hours, scores, app names, window titles, notes or rules. Locked by `the_body_has_exactly_the_seven_fields`. §2 item 5 |
+| 13 | Feedback goes only when you press Send, and carries only what the form shows | ✅ Verified | One `POST` to the tenby10 cloud's `/api/v1/feedback`, made only by the form's Send button ([feedback.rs](desktop/src-tauri/src/feedback.rs)). The body is built in one place (`build_feedback`): schema, app version, operating system, your answer to "What do you use tenby10 for?", your message, and a reply address if you typed one. No install ID, account, device ID or key, and never hours, scores, app names, window titles, notes or rules. Nothing of it is written to disk. Locked by `the_body_has_exactly_the_six_fields`. §2 item 6 |
 | — | Secrets stored in OS keychain, and the signing key never reaches the app window | ✅ Verified | [config.rs `save_config`/`load_config`](daemon/src/config.rs) — `private_key` & `llm_api_key` kept in the OS keychain via the `keyring` crate. Since #94 the settings UI is sent a redacted config with no `private_key` and no API key value ([lib.rs](desktop/src-tauri/src/lib.rs)); the API key is write-only and the app runs under a `default-src 'self'` CSP — see G2 |
 | — | Local dashboard makes no third-party calls | ✅ Verified | [dashboard.rs](daemon/src/dashboard.rs) — Outfit font embedded as a data URI; no CDN `<link>` |
 | — | The installed app opens **no listening port** | ✅ Verified | The dashboard renders in-app over Tauri IPC. The loopback HTTP server is a debug-only escape hatch for the standalone `daemon` binary, off unless `TENBY10_DEBUG_HTTP` is set — [env.rs `debug_http_enabled`](daemon/src/env.rs) |
@@ -126,9 +128,9 @@ only reader is the dashboard. Rows expire after 30 days unless explicitly kept
 ## 2. What leaves your machine (network egress inventory)
 
 None of your data leaves the machine until you **enroll** and sync, unless you switch on the usage
-report (item 5). The only request made before enrolling is the once-a-day update check (item 4),
-which carries no data of yours, and that stays true unless you switch the usage report on. The
-complete list of outbound calls:
+report (item 5) or send feedback (item 6). The only request made before enrolling is the once-a-day
+update check (item 4), which carries no data of yours, and that stays true unless you switch the
+usage report on or press Send in the feedback form. The complete list of outbound calls:
 
 1. **tenby10 cloud sync — only when enrolled.** Once you pair a device,
    [sync.rs](daemon/src/sync.rs) uploads to the tenby10 cloud (`cloud_base_url()`,
@@ -315,8 +317,54 @@ complete list of outbound calls:
      report was last sent. The last body, exactly as sent, and when are kept in
      `~/.tenby10/usage_report.json`.
 
-Apart from the update check, which sends nothing of yours, and the usage report, which sends seven
-fields and only if you switch it on, that is every request the client makes.
+6. **Feedback you send: only when you press Send.** The feedback form opens inside the app window
+   ([feedback.rs](desktop/src-tauri/src/feedback.rs)). Opening it, picking an answer and typing
+   send nothing.
+   - **Where it opens:** the **Feedback** button at the top of the home screen, **Tell us** on the
+     feedback card, and **Send feedback** at the bottom of Settings.
+   - **What is contacted:** `POST {cloud base url}/api/v1/feedback` (`FEEDBACK_PATH`), on the same
+     base URL as cloud sync (item 1), by default `https://tenby10.pivotalpoint.io`. No cookies, no
+     auth, redirects not followed, a 10-second timeout. Development builds send too, to their own
+     base URL, since a request only ever goes on a press.
+   - **How often:** once for each press of Send. A send that fails is not retried on its own.
+   - **What is sent:** the request line, `Content-Type: application/json`,
+     `User-Agent: tenby10-feedback`, the standard `Host`, `Accept` and `Content-Length` headers,
+     and a body of exactly six fields, built in one place (`build_feedback`):
+     ```json
+     {"schema":1,"app_version":"0.10.1","os":"macos","use":"client","message":"Works well.","reply_to":"name@example.com"}
+     ```
+     - `schema`: the format of the body, `1`.
+     - `app_version`: the version of the app.
+     - `os`: `macos`, `windows` or `linux`.
+     - `use`: your answer to "What do you use tenby10 for?", one of `client`, `employer`, `team`,
+       `self`, `trying` and `other`, or `null` if you picked none.
+     - `message`: what you wrote, trimmed, with line endings made `\n`, at most 2,000 characters.
+       It is empty if you only picked an answer.
+     - `reply_to`: the address you typed for a reply, or `""`.
+
+     The app refuses to send a form with neither an answer nor a message, or with a reply address
+     that does not look like one.
+   - **Never sent:** no install ID, account, device or agent ID, key, cookie or auth header, and
+     no hours, scores, app names, window titles, notes or rules. Nothing is read from
+     `home_prompts.json` or the local database to build it. Locked by
+     `the_body_has_exactly_the_six_fields`, which fails if a field is added.
+   - **Nothing is written to disk.** Text you have not sent stays in the window while the app is
+     open, and is gone when it quits. After a confirmed send, the app notes in
+     `home_prompts.json` that the feedback card is done, and nothing else.
+   - **What it does with the answer:** shows it. HTTP 204 means sent. HTTP 429 says the server is
+     taking no more feedback for now. Any other reply, or none, says it was not sent, and your
+     text stays in the form to try again, copy, or email instead.
+   - **What the server does with it:** decided by the tenby10 cloud, which is not part of this
+     repository. tenby10's privacy policy describes it: feedback arrives as an email, and it is
+     not kept in the site's database. Like any request, it shows the server your IP address and
+     the time.
+   - **What you can see:** **See exactly what is sent** in the form shows the fields and values
+     that would go now, built by the same function as the request, one per line; the request
+     sends the same fields and values on one line.
+
+Apart from the update check, which sends nothing of yours, the usage report, which sends seven
+fields and only if you switch it on, and feedback, which goes only when you press Send, that is
+every request the client makes.
 What the cloud receives is category- and count-level summaries, hashes, your config, and — once you
 connect an AI — three or four sentences per day describing the work. It never receives the raw
 keystrokes, screens, or window titles behind any of it.
@@ -326,9 +374,9 @@ keystrokes, screens, or window titles behind any of it.
   `https://tenby10.pivotalpoint.io/dashboard/add-device` (Settings → Connect → **Get a pairing
   code**);
 - this repository, `https://github.com/pivotalpoint-io/tenby10` (**Star on GitHub**);
-- a new email to `tenby10@pivotalpoint.io` (**Send feedback**). Its subject names the app version
-  and your operating system, and the body is empty. It goes nowhere until you send it from your
-  mail app;
+- a new email to `tenby10@pivotalpoint.io` (**Email us** at the bottom of Settings, and **Email it
+  instead** when the feedback form could not send). Its subject names the app version and your
+  operating system, and the body is empty. It goes nowhere until you send it from your mail app;
 - the newest release on GitHub (item 4).
 
 Each address is fixed in the code, in [links.rs](desktop/src-tauri/src/links.rs) and as
@@ -742,20 +790,23 @@ grep -rn "KeyPress" daemon/src/
 # 2. Full outbound-network inventory. Expect llm.rs (your BYOK provider) and sync.rs (tenby10 cloud
 #    sync, only when enrolled). The dashboard font is inlined, so the dashboard makes no requests.
 grep -rniE "reqwest|\.post\(|\.get\(|https?://" daemon/src/
-#    The desktop shell adds two requests: the update check (§2 item 4) and, only if you switch it
-#    on, the usage report (§2 item 5). Expect hits in update_check.rs (its URLs, its one `.get(` and
-#    its tests), usage_report.rs (the client and its one `.post(`; its URL is built from the cloud
-#    base URL and `USAGE_PATH`) and links.rs (the fixed addresses buttons open in your browser, and
-#    its tests; no request); lib.rs shows only comments and a test's map lookup.
+#    The desktop shell adds three requests: the update check (§2 item 4), the usage report only if
+#    you switch it on (§2 item 5), and feedback only when you press Send (§2 item 6). Expect hits in
+#    update_check.rs (its URLs, its one `.get(` and its tests), usage_report.rs (the client and its
+#    one `.post(`; its URL is built from the cloud base URL and `USAGE_PATH`), feedback.rs (the
+#    client, its one `.post(` and the status codes it reads, and a test's; its URL is built from the
+#    cloud base URL and `FEEDBACK_PATH`) and links.rs (the fixed addresses buttons open in your
+#    browser, and its tests; no request); lib.rs shows only comments and a test's map lookup.
 grep -rnE "reqwest|\.post\(|\.get\(|https://" desktop/src-tauri/src/
 
-# 3. Every tenby10 endpoint the client can reach. §2 inventories exactly six, five for sync (item 1)
-#    and the usage report (item 5); this must print those six and nothing more. A path listed here
+# 3. Every tenby10 endpoint the client can reach. §2 inventories exactly seven, five for sync
+#    (item 1), the usage report (item 5) and feedback (item 6); this must print those seven and
+#    nothing more. A path listed here
 #    that §2 does not name means the egress inventory is incomplete — trust this output, not §2,
 #    and please open an issue.
 grep -rhoE "/api/v1/[a-z/]+" daemon/src/ desktop/src-tauri/src/ | sort -u
-#    expect exactly: /api/v1/config  /api/v1/enroll  /api/v1/slots  /api/v1/summaries
-#                    /api/v1/summaries/withdraw  /api/v1/usage
+#    expect exactly: /api/v1/config  /api/v1/enroll  /api/v1/feedback  /api/v1/slots
+#                    /api/v1/summaries  /api/v1/summaries/withdraw  /api/v1/usage
 
 # 4. What the cloud sync actually sends: inspect the upload payloads. Expect five `json!` blocks —
 #    enrollment, blob, slot, work note, withdrawal — carrying counts, category counts, hashes
@@ -763,8 +814,9 @@ grep -rhoE "/api/v1/[a-z/]+" daemon/src/ desktop/src-tauri/src/ | sort -u
 #    note's own text. Nothing else.
 grep -n "json!" daemon/src/sync.rs
 
-# 5. The work note's text is the ONLY free-form string in any upload, and the only place where
-#    anything derived from a window title travels to tenby10 (rows 4 and 9). Expect three lines:
+# 5. The work note's text is the ONLY free-form string in any sync upload, and the only place where
+#    anything derived from a window title travels to tenby10 (rows 4 and 9). (The feedback form
+#    sends only what you type into it, and only when you press Send: §2 item 6.) Expect three lines:
 #    `"summary_text": note.summary_text`; `llm_reasoning` wrapped in `sha256_hex_pub(...)`, never
 #    bare; and the doc comment above it. Zero hits for active_window_title. Anything else is a leak.
 grep -nE "summary_text|active_window_title|llm_reasoning" daemon/src/sync.rs
@@ -797,6 +849,18 @@ sed -n '/^pub struct UsageReport {/,/^}/p' desktop/src-tauri/src/usage_report.rs
 grep -rn "report_body(&gather_facts\|report_body(&facts)" desktop/src-tauri/src/
 #    Off by default: expect two lines, the default config and the config made at pairing.
 grep -n "share_usage_counts: false" daemon/src/config.rs
+
+# 10. Feedback (§2 item 6) is built in one place and sent from one place, on a press. Expect three
+#     lines, all in feedback.rs: the struct, the signature of `build_feedback`, and its one literal.
+grep -rnE "Feedback \{" desktop/src-tauri/src/
+#     Its fields: expect the six of §2 item 6 and nothing else (`use_for` is sent as `use`).
+sed -n '/^pub struct Feedback {/,/^}/p' desktop/src-tauri/src/feedback.rs
+#     The one request: expect one line.
+grep -n "\.post(" desktop/src-tauri/src/feedback.rs
+#     It is made only by the `send_feedback` command (expect one line, in lib.rs), and the window
+#     calls that only from the form's Send (expect one line, in main.js).
+grep -rn "feedback::send(" desktop/src-tauri/src/
+grep -rn '"send_feedback"' desktop/src/
 ```
 
 If any of these produce results that contradict the tables above, treat this guide as **out of date**
@@ -832,4 +896,4 @@ as the source you can read above. It is a supply-chain control, not a behavioura
 scoring rule, update the relevant row here in the same PR. Adding an endpoint without touching §2 is
 how this guide last went stale (#84) — command 3 in "How to verify" now catches that.*
 
-*Last checked line-by-line against the code on 2026-08-19; §7 added and checked on 2026-09-15, and updated on 2026-09-16; §2 item 4 (update check) added on 2026-11-23; §2 item 5 (usage report) added on 2026-12-16.*
+*Last checked line-by-line against the code on 2026-08-19; §7 added and checked on 2026-09-15, and updated on 2026-09-16; §2 item 4 (update check) added on 2026-11-23; §2 item 5 (usage report) added on 2026-12-16; §2 item 6 (feedback) added on 2026-12-16.*
