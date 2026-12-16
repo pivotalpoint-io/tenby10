@@ -1034,36 +1034,35 @@ input:checked + .slider:before {
   outline-offset: 2px;
 }
 
-/* Home screen: the connect row (shown while this computer is not paired). */
+/* Home screen: the connect row, a strip at the bottom of the focus card while this
+   computer is not paired. The card gives up some bottom padding to make room. */
+.focus-card.with-connect {
+  padding-bottom: 1rem;
+}
+
 .home-row {
   width: 100%;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 1rem;
-  padding: 0.85rem 1.1rem;
-  border-radius: 14px;
+  gap: 0.9rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 12px;
   background: rgba(59, 130, 246, 0.06);
   border: 1px solid rgba(59, 130, 246, 0.2);
   animation: fadeIn 0.3s ease-out;
 }
 
 .home-row-text {
-  display: flex;
-  flex-direction: column;
-  gap: 0.2rem;
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-muted);
 }
 
 .home-row-title {
-  font-size: 0.85rem;
   font-weight: 700;
   color: var(--text-main);
-}
-
-.home-row-desc {
-  font-size: 0.78rem;
-  color: var(--text-muted);
-  line-height: 1.4;
 }
 
 .home-row .btn {
@@ -1071,14 +1070,15 @@ input:checked + .slider:before {
   white-space: nowrap;
 }
 
-/* Home screen: the one optional card (feedback, or the usage question). */
+/* Home screen: the one optional card (feedback, or the usage question), shown in
+   the banner area above the focus card. */
 .home-card {
   width: 100%;
   display: flex;
   flex-direction: column;
-  gap: 0.55rem;
-  padding: 1rem 1.2rem;
-  border-radius: 16px;
+  gap: 0.3rem;
+  padding: 0.6rem 0.95rem;
+  border-radius: 14px;
   background: rgba(255, 255, 255, 0.03);
   border: 1px solid var(--border-card);
   animation: fadeIn 0.3s ease-out;
@@ -1086,15 +1086,15 @@ input:checked + .slider:before {
 
 .home-card-title {
   margin: 0;
-  font-size: 0.92rem;
+  font-size: 0.86rem;
   font-weight: 700;
   color: var(--text-main);
 }
 
 .home-card-text {
   margin: 0;
-  font-size: 0.8rem;
-  line-height: 1.45;
+  font-size: 0.76rem;
+  line-height: 1.35;
   color: var(--text-muted);
 }
 
@@ -1103,7 +1103,7 @@ input:checked + .slider:before {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.5rem;
-  margin-top: 0.2rem;
+  margin-top: 0.15rem;
 }
 
 .home-card-done {
@@ -1165,11 +1165,23 @@ input:checked + .slider:before {
   font-size: 0.72rem;
   line-height: 1.5;
   white-space: pre-wrap;
-  word-break: break-all;
+  overflow-wrap: break-word;
 }
 
-.usage-preview[hidden] {
+.usage-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.usage-preview-box[hidden] {
   display: none;
+}
+
+.usage-preview-note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
 }
 
 .usage-report-meta {

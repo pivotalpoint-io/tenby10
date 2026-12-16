@@ -225,7 +225,10 @@ async function checkStatus() {
 
     // Pairing prompts show only while this computer is not paired.
     const connectRow = document.getElementById("connect-row");
-    if (connectRow) connectRow.style.display = isEnrolled ? "none" : "flex";
+    if (connectRow) {
+      connectRow.style.display = isEnrolled ? "none" : "flex";
+      connectRow.closest(".focus-card")?.classList.toggle("with-connect", !isEnrolled);
+    }
     const pairingCodeBtn = document.getElementById("get-pairing-code-btn");
     if (pairingCodeBtn) pairingCodeBtn.style.display = isEnrolled ? "none" : "flex";
 
@@ -625,7 +628,7 @@ function closeHomeCard(id, doneText) {
     card.style.display = "none";
     if (done) done.textContent = "";
     if (actions) actions.style.display = "flex";
-    card.querySelectorAll(".usage-preview").forEach((pre) => (pre.hidden = true));
+    card.querySelectorAll(".usage-preview-box").forEach((box) => (box.hidden = true));
     card.querySelectorAll("[aria-expanded]").forEach((btn) => resetPreviewButton(btn));
     card.querySelectorAll("button").forEach((btn) => (btn.disabled = false));
     homeCardBusy = false;
@@ -673,17 +676,28 @@ function resetPreviewButton(button) {
   if (button.dataset.label) button.innerText = button.dataset.label;
 }
 
-async function toggleUsagePreview(button, pre) {
-  const opening = pre.hidden;
+// The body is one line of JSON. Shown one field per line so the seven fields can be
+// counted at a glance; parsing keeps their order and values exactly.
+function formatUsageBody(body) {
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
+}
+
+async function toggleUsagePreview(button, box) {
+  const pre = box.querySelector("pre");
+  const opening = box.hidden;
   if (!button.dataset.label) button.dataset.label = button.innerText;
-  pre.hidden = !opening;
+  box.hidden = !opening;
   button.setAttribute("aria-expanded", String(opening));
   button.innerText = opening ? "Hide what is sent" : button.dataset.label;
   if (!opening) return;
   pre.textContent = "Loading…";
   try {
     const status = await invoke("get_usage_report_status");
-    pre.textContent = status.body;
+    pre.textContent = formatUsageBody(status.body);
   } catch (err) {
     console.error("Failed to build the usage report preview:", err);
     pre.textContent = "Couldn't build the report just now. Please try again.";
@@ -722,12 +736,12 @@ function formatWhen(secs) {
 // Settings → Connect: "Last sent" and, if open, the body that would go now.
 async function refreshUsageStatus() {
   const last = document.getElementById("usage-report-last");
-  const pre = document.getElementById("usage-report-preview");
+  const box = document.getElementById("usage-report-preview");
   try {
     const status = await invoke("get_usage_report_status");
     const toggle = document.getElementById("usage-report-toggle");
     if (toggle) toggle.checked = status.enabled;
-    if (pre && !pre.hidden) pre.textContent = status.body;
+    if (box && !box.hidden) box.querySelector("pre").textContent = formatUsageBody(status.body);
     if (last) {
       const sentAt = status.last_sent_at || 0;
       let text = sentAt ? `Last sent: ${formatWhen(sentAt)}.` : "Nothing sent yet.";

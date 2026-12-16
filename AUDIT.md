@@ -308,9 +308,11 @@ complete list of outbound calls:
      failed try.
    - **How to turn it off:** Settings → Connect → **Share usage counts**, or set
      `share_usage_counts` to `false` in `config.json`.
-   - **What you can see:** Settings → Connect → **See what is sent** shows the exact body that
-     would go now, built by the same function as the request, and when one was last sent. The last
-     body sent and when are kept in `~/.tenby10/usage_report.json`.
+   - **What you can see:** Settings → Connect → **See what is sent** shows the fields and values
+     that would go now, built by the same function as the request, one per line so they can be
+     counted; the request sends the same fields and values on one line. Settings also shows when a
+     report was last sent. The last body, exactly as sent, and when are kept in
+     `~/.tenby10/usage_report.json`.
 
 Apart from the update check, which sends nothing of yours, and the usage report, which sends seven
 fields and only if you switch it on, that is every request the client makes.
@@ -788,8 +790,9 @@ security find-generic-password -s tenby10 -a private_key >/dev/null 2>&1 && echo
 grep -rnE "UsageReport \{" desktop/src-tauri/src/
 #    Its fields: expect the seven of §2 item 5 and nothing else.
 sed -n '/^pub struct UsageReport {/,/^}/p' desktop/src-tauri/src/usage_report.rs
-#    The request and the Settings preview both take the body from `report_body`. Expect two
-#    lines: the request in usage_report.rs (`run`) and the preview in lib.rs.
+#    The request and the Settings preview both take the body from `report_body` (the preview
+#    shows it one field per line). Expect two lines: the request in usage_report.rs (`run`) and
+#    the preview in lib.rs.
 grep -rn "report_body(&gather_facts\|report_body(&facts)" desktop/src-tauri/src/
 #    Off by default: expect two lines, the default config and the config made at pairing.
 grep -n "share_usage_counts: false" daemon/src/config.rs

@@ -9,8 +9,9 @@
 //! rules. A missing or unreadable setting means off, and the setting is read before
 //! every send. Development builds never send.
 //!
-//! The last body and when it went are kept in `~/.tenby10/usage_report.json`, and
-//! Settings shows the body that would go now, built by the same function.
+//! The last body, exactly as sent, and when it went are kept in
+//! `~/.tenby10/usage_report.json`. Settings shows the body that would go now, built
+//! by the same function and shown one field per line.
 //!
 //! See AUDIT.md §2, item 5.
 
