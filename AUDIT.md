@@ -213,10 +213,11 @@ complete list of outbound calls:
      anyone can recompute; the rule engine's active and idle segment counts are signed beside it.
      The per-minute verdicts themselves are kept locally for the slot drill-down and are not
      uploaded.
-   - **Daily work note** — whenever a provider is configured and you have not opted out
-     (`disable_work_summaries`, [daemon.rs:454-470](daemon/src/daemon.rs#L454)). Note this is **not**
-     gated on `engine_mode`: connecting an AI is enough, by design (ADR 0019 — "setup once, then
-     invisible"). Payload: the day's activity digest (`activity_digest`,
+   - **Daily work note**: when the AI switch is on (`engine_mode == "llm"`), a provider is
+     configured, and you have not opted out (`disable_work_summaries`). The three conditions are
+     one rule, `work_notes_enabled` ([daemon.rs:478-484](daemon/src/daemon.rs#L478)), which the
+     note pass checks before it asks for a note ([daemon.rs:699](daemon/src/daemon.rs#L699)). With
+     the AI switch off, no note is written. Payload: the day's activity digest (`activity_digest`,
      [db.rs](daemon/src/db.rs)) — up to 60 chronological runs of the form
      `"09:10–09:52 (42m) — App: Window title"` (#113), drawn only from slots that cleared the
      focus bar and only from minutes with real input, so an unbilled personal browse never
