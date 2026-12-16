@@ -71,6 +71,18 @@
       </div>
 
       <!-- Optional cards: at most one shows, chosen by get_home_card (home_prompts.rs) -->
+      <section id="usage-card" class="home-card" style="display: none;" aria-labelledby="usage-card-title">
+        <h2 id="usage-card-title" class="home-card-title">Share usage counts?</h2>
+        <p class="home-card-text">Once a day, tenby10 would send its version, Mac or Windows, the week you installed it, how far setup got, active days of the last 7, and if AI is on. Never your hours, apps or window titles, and no ID.</p>
+        <div class="home-card-actions">
+          <button id="usage-share-btn" class="btn btn-sm btn-primary">Share</button>
+          <button id="usage-decline-btn" class="btn btn-sm btn-ghost">No thanks</button>
+          <button id="usage-card-preview-btn" class="link-btn" aria-expanded="false" aria-controls="usage-card-preview">See exactly what is sent</button>
+        </div>
+        <pre id="usage-card-preview" class="usage-preview" hidden></pre>
+        <p class="home-card-done" role="status" aria-live="polite"></p>
+      </section>
+
       <section id="feedback-card" class="home-card" style="display: none;" aria-labelledby="feedback-card-title">
         <h2 id="feedback-card-title" class="home-card-title">How is tenby10 working for you?</h2>
         <p class="home-card-text">Tell us what works and what gets in the way. Your email goes to the person who builds it.</p>
@@ -351,6 +363,25 @@
             Once a day, tenby10 asks GitHub for the latest release and tells you when a new one
             is out. Nothing about you or this device is sent, and nothing installs on its own.
           </p>
+
+          <div class="ai-toggle-header" style="margin-top: 1.25rem;">
+            <label class="input-label" for="usage-report-toggle" style="margin: 0;">Share usage counts</label>
+            <label class="switch">
+              <input id="usage-report-toggle" type="checkbox" />
+              <span class="slider round"></span>
+            </label>
+          </div>
+          <p class="desc">
+            Once a day, tenby10 tells us this install is in use: version, operating system, the
+            week it was installed, how far setup got, days with activity in the last 7, and
+            whether AI is on. No ID, and never your hours, apps or window titles.
+          </p>
+          <p id="usage-report-saved" class="usage-saved" role="status" aria-live="polite"></p>
+          <div class="usage-report-meta">
+            <button id="usage-report-preview-btn" class="link-btn" aria-expanded="false" aria-controls="usage-report-preview">See what is sent</button>
+            <span id="usage-report-last" class="usage-last"></span>
+          </div>
+          <pre id="usage-report-preview" class="usage-preview" hidden></pre>
         </div>
 
         <!-- Validation Error Message Container -->

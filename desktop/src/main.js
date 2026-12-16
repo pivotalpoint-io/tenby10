@@ -517,6 +517,11 @@ async function loadAgentConfig() {
     if (updateToggle) {
       updateToggle.checked = !currentConfig.disable_update_check;
     }
+    // Off unless switched on: a missing value reads as off.
+    const usageToggle = document.getElementById("usage-report-toggle");
+    if (usageToggle) {
+      usageToggle.checked = currentConfig.share_usage_counts === true;
+    }
     const summaryPrompt = document.getElementById("summary-prompt");
     if (summaryPrompt) {
       summaryPrompt.value = currentConfig.summary_prompt || "";
@@ -593,7 +598,7 @@ document.getElementById("settings-star-link")?.addEventListener("click", (event)
 // Optional home card. Rust decides which one, if any (get_home_card); this only
 // shows it. `homeCardBusy` keeps a refresh from pulling a card away while it is
 // saying thanks.
-const HOME_CARDS = { feedback: "feedback-card" };
+const HOME_CARDS = { usage_question: "usage-card", feedback: "feedback-card" };
 let homeCardBusy = false;
 
 async function refreshHomeCard() {
@@ -620,6 +625,9 @@ function closeHomeCard(id, doneText) {
     card.style.display = "none";
     if (done) done.textContent = "";
     if (actions) actions.style.display = "flex";
+    card.querySelectorAll(".usage-preview").forEach((pre) => (pre.hidden = true));
+    card.querySelectorAll("[aria-expanded]").forEach((btn) => resetPreviewButton(btn));
+    card.querySelectorAll("button").forEach((btn) => (btn.disabled = false));
     homeCardBusy = false;
     refreshHomeCard();
   };
@@ -657,6 +665,112 @@ async function finishFeedbackCard(link) {
         : "Thanks. The repository is open in your browser.";
   closeHomeCard("feedback-card", doneText);
 }
+
+// The usage report (src-tauri/src/usage_report.rs). Off unless switched on. The body
+// shown here comes from the same Rust function that builds the real request.
+function resetPreviewButton(button) {
+  button.setAttribute("aria-expanded", "false");
+  if (button.dataset.label) button.innerText = button.dataset.label;
+}
+
+async function toggleUsagePreview(button, pre) {
+  const opening = pre.hidden;
+  if (!button.dataset.label) button.dataset.label = button.innerText;
+  pre.hidden = !opening;
+  button.setAttribute("aria-expanded", String(opening));
+  button.innerText = opening ? "Hide what is sent" : button.dataset.label;
+  if (!opening) return;
+  pre.textContent = "Loading…";
+  try {
+    const status = await invoke("get_usage_report_status");
+    pre.textContent = status.body;
+  } catch (err) {
+    console.error("Failed to build the usage report preview:", err);
+    pre.textContent = "Couldn't build the report just now. Please try again.";
+  }
+}
+
+document.getElementById("usage-card-preview-btn")?.addEventListener("click", (event) => {
+  toggleUsagePreview(event.currentTarget, document.getElementById("usage-card-preview"));
+});
+
+async function answerUsageQuestion(share) {
+  const card = document.getElementById("usage-card");
+  const buttons = card ? [...card.querySelectorAll(".home-card-actions button")] : [];
+  buttons.forEach((btn) => (btn.disabled = true));
+  try {
+    await invoke("answer_usage_question", { share });
+    closeHomeCard(
+      "usage-card",
+      share ? "Thanks. Usage counts are on. You can turn them off in Settings, under Connect." : ""
+    );
+  } catch (err) {
+    console.error("Failed to save the usage answer:", err);
+    buttons.forEach((btn) => (btn.disabled = false));
+    const done = card?.querySelector(".home-card-done");
+    if (done) done.textContent = "Couldn't save that. Please try again.";
+  }
+}
+
+document.getElementById("usage-share-btn")?.addEventListener("click", () => answerUsageQuestion(true));
+document.getElementById("usage-decline-btn")?.addEventListener("click", () => answerUsageQuestion(false));
+
+function formatWhen(secs) {
+  return new Date(secs * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Settings → Connect: "Last sent" and, if open, the body that would go now.
+async function refreshUsageStatus() {
+  const last = document.getElementById("usage-report-last");
+  const pre = document.getElementById("usage-report-preview");
+  try {
+    const status = await invoke("get_usage_report_status");
+    const toggle = document.getElementById("usage-report-toggle");
+    if (toggle) toggle.checked = status.enabled;
+    if (pre && !pre.hidden) pre.textContent = status.body;
+    if (last) {
+      const sentAt = status.last_sent_at || 0;
+      let text = sentAt ? `Last sent: ${formatWhen(sentAt)}.` : "Nothing sent yet.";
+      if (status.last_attempt_at > sentAt) {
+        text += ` The try on ${formatWhen(status.last_attempt_at)} did not go through.`;
+      }
+      last.textContent = text;
+    }
+  } catch (err) {
+    console.error("Failed to read the usage report status:", err);
+    if (last) last.textContent = "";
+  }
+}
+
+document.getElementById("usage-report-preview-btn")?.addEventListener("click", (event) => {
+  toggleUsagePreview(event.currentTarget, document.getElementById("usage-report-preview"));
+});
+
+let usageSavedTimer = null;
+document.getElementById("usage-report-toggle")?.addEventListener("change", async (event) => {
+  const toggle = event.target;
+  const enabled = toggle.checked;
+  const saved = document.getElementById("usage-report-saved");
+  toggle.disabled = true;
+  try {
+    await invoke("set_usage_report_enabled", { enabled });
+    if (saved) {
+      saved.textContent = enabled ? "Saved. Usage counts are on." : "Saved. Usage counts are off.";
+      clearTimeout(usageSavedTimer);
+      usageSavedTimer = setTimeout(() => (saved.textContent = ""), 3000);
+    }
+    refreshHomeCard();
+    refreshUsageStatus();
+    // The first report goes right after a yes; show it once it has had time to.
+    if (enabled) setTimeout(refreshUsageStatus, 5000);
+  } catch (err) {
+    console.error("Failed to save the usage report setting:", err);
+    toggle.checked = !enabled;
+    if (saved) saved.textContent = "";
+  } finally {
+    toggle.disabled = false;
+  }
+});
 
 document.getElementById("feedback-send-btn")?.addEventListener("click", () => finishFeedbackCard("feedback"));
 document.getElementById("feedback-star-btn")?.addEventListener("click", () => finishFeedbackCard("repository"));
@@ -697,6 +811,9 @@ tabButtons.forEach(btn => {
     }
     if (targetTabId === "tab-permissions") {
       checkPermissionsStatus();
+    }
+    if (targetTabId === "tab-saas") {
+      refreshUsageStatus();
     }
   });
 });

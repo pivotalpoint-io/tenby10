@@ -2448,7 +2448,8 @@ impl Database {
 
     /// How many local calendar days from `from` on have at least one logged ten-minute
     /// record: a slot with a focus score above zero, the same "logged" the home screen
-    /// counts. A count of days and nothing more. Read by the desktop app's home screen.
+    /// counts. A count of days and nothing more. Read by the desktop app's home screen
+    /// and its opt-in usage report (AUDIT.md §2 item 5).
     pub fn count_active_days(&self, from: i64) -> Result<u32> {
         let conn = self.conn.lock().unwrap();
         conn.query_row(
@@ -2457,6 +2458,28 @@ impl Database {
              WHERE focus_score > 0 AND slot_start >= ?1",
             params![from],
             |row| row.get::<_, u32>(0),
+        )
+    }
+
+    /// Whether any ten-minute record exists yet, whatever its score.
+    pub fn has_slot_record(&self) -> Result<bool> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row("SELECT EXISTS(SELECT 1 FROM slot_summaries)", [], |row| {
+            row.get::<_, bool>(0)
+        })
+    }
+
+    /// The time of the oldest local record, minute log or ten-minute record, if any.
+    pub fn earliest_record(&self) -> Result<Option<i64>> {
+        let conn = self.conn.lock().unwrap();
+        conn.query_row(
+            "SELECT MIN(t) FROM (
+                 SELECT MIN(timestamp) AS t FROM minute_logs
+                 UNION ALL
+                 SELECT MIN(slot_start) AS t FROM slot_summaries
+             )",
+            [],
+            |row| row.get::<_, Option<i64>>(0),
         )
     }
 
@@ -5232,5 +5255,24 @@ e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855|CONFIGHASH|PARE
         let (day2_start, _) = local_day_bounds(noon(2));
         assert_eq!(db.count_active_days(day2_start).unwrap(), 1);
         assert_eq!(db.count_active_days(noon(2) + 600).unwrap(), 0);
+    }
+
+    #[test]
+    fn test_first_record_and_any_record() {
+        let db = create_test_db();
+        assert!(!db.has_slot_record().unwrap());
+        assert_eq!(db.earliest_record().unwrap(), None);
+
+        let noon = local_noon_slot(0);
+        // A fully idle slot is still a record.
+        db.insert_slot_summary(noon, 0, 0, 10, 0, 0, "{}", None, "", None)
+            .unwrap();
+        assert!(db.has_slot_record().unwrap());
+        assert_eq!(db.earliest_record().unwrap(), Some(noon));
+
+        // The earliest record is the oldest of minute logs and slots.
+        db.insert_minute_log(noon - 3_600, 1, 0, 0, 0.0, "App", "Title", false)
+            .unwrap();
+        assert_eq!(db.earliest_record().unwrap(), Some(noon - 3_600));
     }
 }

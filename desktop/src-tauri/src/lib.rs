@@ -29,6 +29,21 @@ pub struct PermissionsStatus {
     pub automation: bool,
 }
 
+impl PermissionsStatus {
+    /// Whether the home screen's permissions banner would show: a permission is
+    /// missing, or Screen Recording reads as granted while window titles come back
+    /// blank. The same rule as `checkPermissionsStatus` in `main.js`. Always false
+    /// where the operating system asks for no permission.
+    pub fn any_missing(&self, window_titles_ok: bool) -> bool {
+        let all_granted = self.input_monitoring
+            && self.accessibility
+            && self.screen_recording
+            && window_titles_ok
+            && self.automation;
+        self.requires_permissions && !all_granted
+    }
+}
+
 /// Live, ground-truth capture health — reflects whether telemetry is *actually*
 /// being captured right now, independent of the (cache-prone) TCC preflight checks.
 #[derive(serde::Serialize)]
@@ -48,6 +63,7 @@ mod home_prompts;
 mod links;
 mod platform;
 mod update_check;
+mod usage_report;
 
 #[derive(serde::Serialize)]
 struct TodayMetrics {
@@ -717,6 +733,7 @@ struct RedactedAgentConfig {
     disable_work_summaries: bool,
     enforce_synthetic_detection: bool,
     disable_update_check: bool,
+    share_usage_counts: bool,
 }
 
 impl From<&daemon::config::AgentConfig> for RedactedAgentConfig {
@@ -737,6 +754,7 @@ impl From<&daemon::config::AgentConfig> for RedactedAgentConfig {
             disable_work_summaries: config.disable_work_summaries,
             enforce_synthetic_detection: config.enforce_synthetic_detection,
             disable_update_check: config.disable_update_check,
+            share_usage_counts: config.share_usage_counts,
         }
     }
 }
@@ -891,6 +909,7 @@ async fn get_home_card(
     let db = db.inner().clone();
     tokio::task::spawn_blocking(move || {
         let state = home_prompts::load(&home_prompts::state_path());
+        let usage_on = usage_report::usage_report_enabled(&agent_config_path());
         // The count only matters while the feedback card is still to come.
         let active_days = if state.feedback_card_done {
             0
@@ -898,7 +917,7 @@ async fn get_home_card(
             db.count_active_days(0)
                 .map_err(|e| format!("Database error: {e}"))?
         };
-        Ok(home_prompts::choose_card(&state, active_days))
+        Ok(home_prompts::choose_card(&state, usage_on, active_days))
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
@@ -915,6 +934,89 @@ async fn finish_feedback_card() -> Result<(), String> {
     })
     .await
     .map_err(|e| format!("Task join error: {e}"))?
+}
+
+/// What Settings shows about the usage report: whether it is on, the exact body that
+/// would go now, and when one last went.
+#[derive(serde::Serialize)]
+struct UsageReportStatus {
+    enabled: bool,
+    /// Built by [`usage_report::report_body`], the same function the request uses.
+    body: String,
+    /// When the server last confirmed a report, unix seconds.
+    last_sent_at: Option<i64>,
+    /// When the last request was made, unix seconds; 0 = never.
+    last_attempt_at: i64,
+}
+
+#[tauri::command]
+async fn get_usage_report_status(
+    app: tauri::AppHandle,
+    db: tauri::State<'_, Arc<daemon::db::Database>>,
+    telemetry: tauri::State<'_, Arc<daemon::daemon::TelemetryState>>,
+) -> Result<UsageReportStatus, String> {
+    let version = app.package_info().version.to_string();
+    let db = db.inner().clone();
+    let telemetry = telemetry.inner().clone();
+    tokio::task::spawn_blocking(move || {
+        let config_path = agent_config_path();
+        let now = usage_report::now_secs();
+        let facts = usage_report::gather_facts(&version, &config_path, &db, &telemetry, now);
+        let record = usage_report::read_record(&usage_report::record_path());
+        UsageReportStatus {
+            enabled: usage_report::usage_report_enabled(&config_path),
+            body: usage_report::report_body(&facts),
+            last_sent_at: record.last_sent_at,
+            last_attempt_at: record.last_attempt_at,
+        }
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))
+}
+
+/// Saves the usage report switch on its own, marks the home screen question as
+/// answered, and on a "yes" wakes the report loop so the first report goes now.
+async fn save_usage_choice(
+    wake: &usage_report::UsageReportWake,
+    enabled: Option<bool>,
+) -> Result<(), String> {
+    tokio::task::spawn_blocking(move || {
+        if let Some(enabled) = enabled {
+            let path = agent_config_path();
+            let mut config = daemon::config::load_config(path.clone())?;
+            config.share_usage_counts = enabled;
+            daemon::config::save_config(path, &config)?;
+        }
+        home_prompts::update(&home_prompts::state_path(), |state| {
+            state.usage_question_answered = true;
+        })
+        .map(|_| ())
+    })
+    .await
+    .map_err(|e| format!("Task join error: {e}"))??;
+    if enabled == Some(true) {
+        wake.0.notify_one();
+    }
+    Ok(())
+}
+
+/// The "Share usage counts" switch in Settings → Connect.
+#[tauri::command]
+async fn set_usage_report_enabled(
+    wake: tauri::State<'_, usage_report::UsageReportWake>,
+    enabled: bool,
+) -> Result<(), String> {
+    save_usage_choice(&wake, Some(enabled)).await
+}
+
+/// The home screen question. "Share" turns the report on; "No thanks" leaves the
+/// setting as it is, which is off.
+#[tauri::command]
+async fn answer_usage_question(
+    wake: tauri::State<'_, usage_report::UsageReportWake>,
+    share: bool,
+) -> Result<(), String> {
+    save_usage_choice(&wake, share.then_some(true)).await
 }
 
 /// The "Check for updates" switch. Saved on its own, so it takes effect without the
@@ -1045,6 +1147,9 @@ pub fn run() {
         daemon::daemon::start_daemon_loop(db_for_daemon, daemon_state);
     });
 
+    let db_for_setup = db.clone();
+    let state_for_setup = state.clone();
+
     // Start Tauri GUI app
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
@@ -1053,6 +1158,7 @@ pub fn run() {
         .manage(db.clone())
         .manage(DashboardWindow::default())
         .manage(update_check::UpdateState::default())
+        .manage(usage_report::UsageReportWake::default())
         .invoke_handler(tauri::generate_handler![
             enroll_agent,
             toggle_tracking,
@@ -1078,6 +1184,9 @@ pub fn run() {
             open_link,
             get_home_card,
             finish_feedback_card,
+            get_usage_report_status,
+            set_usage_report_enabled,
+            answer_usage_question,
             set_update_check_enabled,
             check_permissions,
             get_capture_health,
@@ -1100,7 +1209,7 @@ pub fn run() {
             }
             _ => {}
         })
-        .setup(|app| {
+        .setup(move |app| {
             let active_icon_bytes = include_bytes!("../icons/128x128.png").as_slice();
 
             let active_icon =
@@ -1183,6 +1292,26 @@ pub fn run() {
             tauri::async_runtime::spawn(update_check::run(
                 app.handle().clone(),
                 agent_config_path(),
+            ));
+
+            // The install week is settled on the first launch with this build, so it
+            // stays the same whether or not the usage report is ever switched on.
+            let db_for_week = db_for_setup.clone();
+            tauri::async_runtime::spawn_blocking(move || {
+                let earliest = db_for_week.earliest_record().ok().flatten();
+                home_prompts::ensure_install_week(
+                    &home_prompts::state_path(),
+                    earliest,
+                    usage_report::now_secs(),
+                );
+            });
+
+            tauri::async_runtime::spawn(usage_report::run(
+                app.package_info().version.to_string(),
+                agent_config_path(),
+                db_for_setup.clone(),
+                state_for_setup.clone(),
+                app.state::<usage_report::UsageReportWake>().0.clone(),
             ));
 
             Ok(())
@@ -1706,6 +1835,51 @@ mod blocking_boundary_tests {
         assert!(
             enabled,
             "engine llm + a loopback provider + notes not disabled means notes are on"
+        );
+    }
+}
+
+#[cfg(test)]
+mod permissions_tests {
+    use super::PermissionsStatus;
+
+    fn all_granted() -> PermissionsStatus {
+        PermissionsStatus {
+            requires_permissions: true,
+            accessibility: true,
+            screen_recording: true,
+            input_monitoring: true,
+            automation: true,
+        }
+    }
+
+    /// The usage report's `opened` stage rests on this, so it must match the home
+    /// screen banner: any missing permission, or blank titles behind a green Screen
+    /// Recording, counts as missing.
+    #[test]
+    fn missing_permissions_match_the_home_screen_banner() {
+        assert!(!all_granted().any_missing(true));
+        assert!(
+            all_granted().any_missing(false),
+            "blank titles count as missing"
+        );
+        for unset in 0..4 {
+            let mut status = all_granted();
+            match unset {
+                0 => status.accessibility = false,
+                1 => status.screen_recording = false,
+                2 => status.input_monitoring = false,
+                _ => status.automation = false,
+            }
+            assert!(status.any_missing(true), "permission {unset}");
+        }
+        let windows = PermissionsStatus {
+            requires_permissions: false,
+            ..all_granted()
+        };
+        assert!(
+            !windows.any_missing(false),
+            "nothing to grant, nothing missing"
         );
     }
 }

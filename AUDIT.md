@@ -13,7 +13,9 @@ travels to tenby10; read rows 4 and 9 before you rely on that boundary. The othe
 BYOK inference: activity text (window titles included) sent directly to the LLM provider *you*
 configure (row 5) — fully on-device with local Ollama. Separately, the desktop app asks GitHub once
 a day whether a newer release exists, sending nothing that identifies you or the device (row 11);
-one switch turns it off.
+one switch turns it off. If you switch it on, and only then, the app also sends tenby10 a usage
+report once a day: seven fields about this install, with no identifier, and never your hours, apps
+or window titles (row 12).
 
 This guide maps each of those claims to the exact source that proves (or, honestly, does **not** yet
 prove) it. Every reference is `file:line` and is meant to be opened and read directly — do not take
@@ -49,6 +51,7 @@ auditable; the cloud portal is not part of this repository.
 | 9 | Your daily work note names the work in its own words — never a verbatim window title, never a person | ⚠️ Mechanism-enforced for verbatim titles; prompt-steered for the rest | The default prompt ([config.rs:60](daemon/src/config.rs#L60)) instructs the model to name the project, document, or feature in its own words, and to reproduce no window title, file path, or URL verbatim and no person's name (ADR 0019 §4). The verbatim rule does not rest on the model: before a note is signed, `note_quotes_a_title` ([untrusted.rs](daemon/src/untrusted.rs), called from [daemon.rs:594](daemon/src/daemon.rs#L594)) refuses a note that echoes a ≥32-normalized-character run of any title captured that day, and `sanitize_note` ([llm.rs:108](daemon/src/llm.rs#L108)) rejects empty or essay-length replies. Short names (a repo, a product) pass the echo check by design. The person-name rule and the naming instruction remain prompt-steered; the prompt's SHA-256 is bound into the signed record so a reader can check which rules applied |
 | 10 | Anyone you share a link with, a client or a manager, sees only what you uploaded: never your screen, window titles, URLs or what you typed | ✅ Bounded by §2; the page itself is rendered by the cloud | §7 lists what the page shows and when new hours appear; commands 3 to 5 in How to verify prove the bound |
 | 11 | The update check sends nothing that identifies you or this device, installs nothing, and can be turned off | ✅ Verified | One unauthenticated `GET` of GitHub's public latest-release API, at most once a day, with a fixed `User-Agent` and no query, cookies, device ID or installed version ([update_check.rs](desktop/src-tauri/src/update_check.rs)). The version comparison happens locally; a newer release only shows a banner and a tray item that open the release page. Off when `disable_update_check` is set (Settings → Connect → Check for updates). §2 item 4 |
+| 12 | The usage report is off unless you switch it on, and sends seven fields and no identifier | ✅ Verified | One `POST` to the tenby10 cloud's `/api/v1/usage`, at most once a day, only while `share_usage_counts` is true ([usage_report.rs](desktop/src-tauri/src/usage_report.rs)). Off by default; a missing or unreadable setting means off; development builds never send. The body is built in one place (`build_report`): schema, app version, operating system, install week, setup stage, days with activity in the last 7, and whether AI is on. No install ID, account, device ID or key, and never hours, scores, app names, window titles, notes or rules. Locked by `the_body_has_exactly_the_seven_fields`. §2 item 5 |
 | — | Secrets stored in OS keychain, and the signing key never reaches the app window | ✅ Verified | [config.rs `save_config`/`load_config`](daemon/src/config.rs) — `private_key` & `llm_api_key` kept in the OS keychain via the `keyring` crate. Since #94 the settings UI is sent a redacted config with no `private_key` and no API key value ([lib.rs](desktop/src-tauri/src/lib.rs)); the API key is write-only and the app runs under a `default-src 'self'` CSP — see G2 |
 | — | Local dashboard makes no third-party calls | ✅ Verified | [dashboard.rs](daemon/src/dashboard.rs) — Outfit font embedded as a data URI; no CDN `<link>` |
 | — | The installed app opens **no listening port** | ✅ Verified | The dashboard renders in-app over Tauri IPC. The loopback HTTP server is a debug-only escape hatch for the standalone `daemon` binary, off unless `TENBY10_DEBUG_HTTP` is set — [env.rs `debug_http_enabled`](daemon/src/env.rs) |
@@ -122,9 +125,10 @@ only reader is the dashboard. Rows expire after 30 days unless explicitly kept
 
 ## 2. What leaves your machine (network egress inventory)
 
-None of your data leaves the machine until you **enroll** and sync. The only request made before
-that is the once-a-day update check (item 4), which carries no data of yours. The complete list of
-outbound calls:
+None of your data leaves the machine until you **enroll** and sync, unless you switch on the usage
+report (item 5). The only request made before enrolling is the once-a-day update check (item 4),
+which carries no data of yours, and that stays true unless you switch the usage report on. The
+complete list of outbound calls:
 
 1. **tenby10 cloud sync — only when enrolled.** Once you pair a device,
    [sync.rs](daemon/src/sync.rs) uploads to the tenby10 cloud (`cloud_base_url()`,
@@ -253,7 +257,63 @@ outbound calls:
      `disable_update_check: true` in `~/.tenby10/config.json`. The setting is read before every
      check, so it applies without a restart.
 
-Apart from the update check, which sends nothing of yours, that is every request the client makes.
+5. **Usage report: off by default, sent only if you switch it on.** The desktop app can tell
+   tenby10 once a day that this install is in use
+   ([usage_report.rs](desktop/src-tauri/src/usage_report.rs)). Nothing is sent before you say yes.
+   - **How it is switched on:** the home screen asks once, "Share usage counts?", and Settings →
+     Connect → **Share usage counts** holds the switch. Either sets `share_usage_counts: true` in
+     `~/.tenby10/config.json`. A missing or unreadable setting means off. The setting is read
+     before every send, so turning it off applies without a restart. It is not part of the
+     scoring configuration, so it never changes the config hash in a signed slot.
+   - **What is contacted:** `POST {cloud base url}/api/v1/usage` (`USAGE_PATH`), on the same base
+     URL as cloud sync (item 1), by default `https://tenby10.pivotalpoint.io`. No cookies, no auth,
+     redirects not followed, a 20-second timeout.
+   - **How often:** at most once every 24 hours. The first report goes right after you say yes,
+     unless one went in the last 24 hours; after that the app looks once an hour whether a day
+     has passed. The time of each try is written to `~/.tenby10/usage_report.json` before the
+     request, so a restart does not send again, and a failed try waits a day rather than
+     retrying. Development builds never send.
+   - **What is sent:** the request line, `Content-Type: application/json`,
+     `User-Agent: tenby10-usage-report`, the standard `Host`, `Accept` and `Content-Length`
+     headers, and a body of exactly seven fields, built in one place (`build_report`):
+     ```json
+     {"schema":1,"app_version":"0.10.1","os":"macos","install_week":"2026-W51","stage":"recording","active_days_7":5,"ai":false}
+     ```
+     - `schema`: the format of the body, `1`.
+     - `app_version`: the version of the app.
+     - `os`: `macos`, `windows` or `linux`.
+     - `install_week`: the ISO week (`YYYY-Www`) in which the app first ran on this machine, as
+       best known locally: the week of the earliest local record, or, with none, of the first
+       launch of a build that has this feature. It is worked out once and kept in
+       `~/.tenby10/home_prompts.json`, and only a value of exactly that form is ever sent.
+     - `stage`: how far setup got, the furthest of `opened` (the app runs but a permission it
+       needs is missing, by the same check as the home screen's permissions banner, so never on
+       Windows or Linux), `ready` (permissions in place, nothing recorded yet), `recording` (at
+       least one ten-minute record exists) and `connected` (this computer is paired).
+     - `active_days_7`: how many of the last seven local calendar days, today and the six before
+       it, have at least one ten-minute record with a focus score above zero, from 0 to 7
+       (`count_active_days`, [db.rs](daemon/src/db.rs)).
+     - `ai`: whether the AI scoring switch is on with a provider chosen.
+   - **Never sent:** no install ID, account, device or agent ID, key, cookie or auth header, and
+     no hours, scores, app names, window titles, notes or rules. Locked by
+     `the_body_has_exactly_the_seven_fields`, which fails if a field is added.
+   - **What the answers can tell.** The report has no identifier, but while there are few
+     installs the answers themselves can single one out: the same operating system and install
+     week the next day is recognisably the same install. No name, account, key or address is
+     attached. Like any request, it shows the server your IP address and the time. What the
+     server keeps is decided by the tenby10 cloud, which is not part of this repository, so this
+     describes it as stated on 2026-12-16: it keeps a count per day and per set of answers, and
+     neither the IP address nor the time of day.
+   - **What it does with the answer:** nothing. Success is HTTP 204; any other reply counts as a
+     failed try.
+   - **How to turn it off:** Settings → Connect → **Share usage counts**, or set
+     `share_usage_counts` to `false` in `config.json`.
+   - **What you can see:** Settings → Connect → **See what is sent** shows the exact body that
+     would go now, built by the same function as the request, and when one was last sent. The last
+     body sent and when are kept in `~/.tenby10/usage_report.json`.
+
+Apart from the update check, which sends nothing of yours, and the usage report, which sends seven
+fields and only if you switch it on, that is every request the client makes.
 What the cloud receives is category- and count-level summaries, hashes, your config, and — once you
 connect an AI — three or four sentences per day describing the work. It never receives the raw
 keystrokes, screens, or window titles behind any of it.
@@ -679,17 +739,20 @@ grep -rn "KeyPress" daemon/src/
 # 2. Full outbound-network inventory. Expect llm.rs (your BYOK provider) and sync.rs (tenby10 cloud
 #    sync, only when enrolled). The dashboard font is inlined, so the dashboard makes no requests.
 grep -rniE "reqwest|\.post\(|\.get\(|https?://" daemon/src/
-#    The desktop shell adds one request, the update check (§2 item 4). Expect hits in update_check.rs
-#    (its URLs, its one `.get(` and its tests) and links.rs (the fixed addresses buttons open in your
-#    browser, and its tests; no request); lib.rs shows only comments and a test's map lookup.
+#    The desktop shell adds two requests: the update check (§2 item 4) and, only if you switch it
+#    on, the usage report (§2 item 5). Expect hits in update_check.rs (its URLs, its one `.get(` and
+#    its tests), usage_report.rs (the client and its one `.post(`; its URL is built from the cloud
+#    base URL and `USAGE_PATH`) and links.rs (the fixed addresses buttons open in your browser, and
+#    its tests; no request); lib.rs shows only comments and a test's map lookup.
 grep -rnE "reqwest|\.post\(|\.get\(|https://" desktop/src-tauri/src/
 
-# 3. Every tenby10 endpoint the client can reach. §2 inventories exactly five; this must print those
-#    five and nothing more. A path listed here that §2 does not name means the egress inventory is
-#    incomplete — trust this output, not §2, and please open an issue.
-grep -rhoE "/api/v1/[a-z/]+" daemon/src/ | sort -u
+# 3. Every tenby10 endpoint the client can reach. §2 inventories exactly six, five for sync (item 1)
+#    and the usage report (item 5); this must print those six and nothing more. A path listed here
+#    that §2 does not name means the egress inventory is incomplete — trust this output, not §2,
+#    and please open an issue.
+grep -rhoE "/api/v1/[a-z/]+" daemon/src/ desktop/src-tauri/src/ | sort -u
 #    expect exactly: /api/v1/config  /api/v1/enroll  /api/v1/slots  /api/v1/summaries
-#                    /api/v1/summaries/withdraw
+#                    /api/v1/summaries/withdraw  /api/v1/usage
 
 # 4. What the cloud sync actually sends: inspect the upload payloads. Expect five `json!` blocks —
 #    enrollment, blob, slot, work note, withdrawal — carrying counts, category counts, hashes
@@ -719,6 +782,17 @@ grep -E '"(private_key|llm_api_key)"\s*:\s*"[^"]+"' ~/.tenby10/config.json && \
   echo "LEAK: plaintext secret found" || echo "OK: no plaintext secret in config.json"
 #    On macOS you can confirm the keychain entries exist:
 security find-generic-password -s tenby10 -a private_key >/dev/null 2>&1 && echo "keychain: private_key present"
+
+# 9. The usage report (§2 item 5) is built in one place. Expect three lines, all in
+#    usage_report.rs: the struct, the signature of `build_report`, and its one literal.
+grep -rnE "UsageReport \{" desktop/src-tauri/src/
+#    Its fields: expect the seven of §2 item 5 and nothing else.
+sed -n '/^pub struct UsageReport {/,/^}/p' desktop/src-tauri/src/usage_report.rs
+#    The request and the Settings preview both take the body from `report_body`. Expect two
+#    lines: the request in usage_report.rs (`run`) and the preview in lib.rs.
+grep -rn "report_body(&gather_facts\|report_body(&facts)" desktop/src-tauri/src/
+#    Off by default: expect two lines, the default config and the config made at pairing.
+grep -n "share_usage_counts: false" daemon/src/config.rs
 ```
 
 If any of these produce results that contradict the tables above, treat this guide as **out of date**
@@ -754,4 +828,4 @@ as the source you can read above. It is a supply-chain control, not a behavioura
 scoring rule, update the relevant row here in the same PR. Adding an endpoint without touching §2 is
 how this guide last went stale (#84) — command 3 in "How to verify" now catches that.*
 
-*Last checked line-by-line against the code on 2026-08-19; §7 added and checked on 2026-09-15, and updated on 2026-09-16; §2 item 4 (update check) added on 2026-11-23.*
+*Last checked line-by-line against the code on 2026-08-19; §7 added and checked on 2026-09-15, and updated on 2026-09-16; §2 item 4 (update check) added on 2026-11-23; §2 item 5 (usage report) added on 2026-12-16.*

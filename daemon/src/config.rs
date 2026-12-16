@@ -271,6 +271,11 @@ pub struct AgentConfig {
     /// On by default; the check sends nothing that identifies the device.
     #[serde(default)]
     pub disable_update_check: bool,
+    /// Turns on the desktop app's once-a-day usage report (AUDIT.md §2 item 5). Off by
+    /// default, and a missing field means off. Not part of [`EffectiveConfig`]: it has
+    /// nothing to do with how a slot is scored, so it never changes the config hash.
+    #[serde(default)]
+    pub share_usage_counts: bool,
     #[serde(default)]
     pub dashboard_port: Option<u16>,
     /// Enforce synthetic-input detection: mark a minute tampered when its input
@@ -423,6 +428,7 @@ impl Default for AgentConfig {
             summary_prompt: default_summary_prompt(),
             disable_work_summaries: false,
             disable_update_check: false,
+            share_usage_counts: false,
             dashboard_port: None,
             enforce_synthetic_detection: false,
             paired_at: 0,
@@ -728,6 +734,7 @@ pub fn generate_enrollment_keys(enrollment_token: &str) -> AgentConfig {
         summary_prompt: default_summary_prompt(),
         disable_work_summaries: false,
         disable_update_check: false,
+        share_usage_counts: false,
         dashboard_port: None,
         enforce_synthetic_detection: false,
         paired_at: 0,
@@ -948,6 +955,23 @@ mod tests {
         assert_eq!(config.distracting_apps, "");
         assert!(config.productive_apps.contains("vscode")); // Uses custom default
         assert!(config.meeting_apps.contains("zoom")); // Uses custom default
+    }
+
+    /// The usage report is off unless the config says otherwise, and switching it
+    /// does not touch the rules a slot is signed against.
+    #[test]
+    fn test_usage_counts_are_off_by_default_and_outside_the_config_hash() {
+        assert!(!AgentConfig::default().share_usage_counts);
+        let config: AgentConfig = serde_json::from_str(
+            r#"{"agent_id":"","enrollment_token":"","public_key":"","private_key":""}"#,
+        )
+        .unwrap();
+        assert!(!config.share_usage_counts, "a missing field means off");
+
+        let mut on = config.clone();
+        on.share_usage_counts = true;
+        assert_eq!(on.effective_config_hash(), config.effective_config_hash());
+        assert!(!on.effective_config_blob().contains("usage"));
     }
 
     /// A config written by a pre-ADR-0018 build still carries `send_screenshots`.

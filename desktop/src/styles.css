@@ -1152,3 +1152,49 @@ input:checked + .slider:before {
   font-size: 0.78rem;
   color: var(--text-muted);
 }
+
+/* The usage report: the exact body, the saved note and when one last went. */
+.usage-preview {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border-card);
+  color: #d1d5db;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  word-break: break-all;
+}
+
+.usage-preview[hidden] {
+  display: none;
+}
+
+.usage-report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.usage-report-meta .link-btn {
+  padding-left: 0;
+}
+
+.usage-last {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.usage-saved {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--accent-green);
+}
+
+.usage-saved:empty {
+  display: none;
+}
