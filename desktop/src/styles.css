@@ -1025,3 +1025,188 @@ input:checked + .slider:before {
   background: rgba(255, 255, 255, 0.1);
   border-color: rgba(255, 255, 255, 0.15) !important;
 }
+
+/* Keyboard focus for buttons, so the home rows and settings links can be reached
+   without a mouse. */
+.btn:focus-visible,
+.link-btn:focus-visible {
+  outline: 2px solid var(--accent-blue);
+  outline-offset: 2px;
+}
+
+/* Home screen: the connect row, a strip at the bottom of the focus card while this
+   computer is not paired. The card gives up some bottom padding to make room. */
+.focus-card.with-connect {
+  padding-bottom: 1rem;
+}
+
+.home-row {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.9rem;
+  padding: 0.55rem 0.8rem;
+  border-radius: 12px;
+  background: rgba(59, 130, 246, 0.06);
+  border: 1px solid rgba(59, 130, 246, 0.2);
+  animation: fadeIn 0.3s ease-out;
+}
+
+.home-row-text {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.4;
+  color: var(--text-muted);
+}
+
+.home-row-title {
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.home-row .btn {
+  flex-shrink: 0;
+  white-space: nowrap;
+}
+
+/* Home screen: the one optional card (feedback, or the usage question), shown in
+   the banner area above the focus card. */
+.home-card {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+  padding: 0.6rem 0.95rem;
+  border-radius: 14px;
+  background: rgba(255, 255, 255, 0.03);
+  border: 1px solid var(--border-card);
+  animation: fadeIn 0.3s ease-out;
+}
+
+.home-card-title {
+  margin: 0;
+  font-size: 0.86rem;
+  font-weight: 700;
+  color: var(--text-main);
+}
+
+.home-card-text {
+  margin: 0;
+  font-size: 0.76rem;
+  line-height: 1.35;
+  color: var(--text-muted);
+}
+
+.home-card-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.5rem;
+  margin-top: 0.15rem;
+}
+
+.home-card-done {
+  margin: 0;
+  font-size: 0.8rem;
+  color: var(--accent-green);
+}
+
+.home-card-done:empty {
+  display: none;
+}
+
+.btn-ghost {
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.btn-ghost:hover {
+  color: var(--text-main);
+  background: rgba(255, 255, 255, 0.05);
+}
+
+/* Small text links: the settings footer and "See exactly what is sent". */
+.link-btn {
+  background: none;
+  border: none;
+  padding: 0.1rem 0.2rem;
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 0.78rem;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.link-btn:hover {
+  color: var(--text-main);
+}
+
+.settings-footer {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 0.78rem;
+  color: var(--text-muted);
+}
+
+/* The usage report: the exact body, the saved note and when one last went. */
+.usage-preview {
+  margin: 0;
+  padding: 0.7rem 0.85rem;
+  border-radius: 10px;
+  background: rgba(0, 0, 0, 0.3);
+  border: 1px solid var(--border-card);
+  color: #d1d5db;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 0.72rem;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+}
+
+.usage-preview-box {
+  display: flex;
+  flex-direction: column;
+  gap: 0.3rem;
+}
+
+.usage-preview-box[hidden] {
+  display: none;
+}
+
+.usage-preview-note {
+  margin: 0;
+  font-size: 0.72rem;
+  color: var(--text-muted);
+}
+
+.usage-report-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.usage-report-meta .link-btn {
+  padding-left: 0;
+}
+
+.usage-last {
+  font-size: 0.75rem;
+  color: var(--text-muted);
+}
+
+.usage-saved {
+  margin: 0;
+  font-size: 0.78rem;
+  color: var(--accent-green);
+}
+
+.usage-saved:empty {
+  display: none;
+}

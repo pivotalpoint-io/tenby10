@@ -223,6 +223,15 @@ async function checkStatus() {
     isEnrolled = status.enrolled;
     updateTrackingUI(status.tracking_active);
 
+    // Pairing prompts show only while this computer is not paired.
+    const connectRow = document.getElementById("connect-row");
+    if (connectRow) {
+      connectRow.style.display = isEnrolled ? "none" : "flex";
+      connectRow.closest(".focus-card")?.classList.toggle("with-connect", !isEnrolled);
+    }
+    const pairingCodeBtn = document.getElementById("get-pairing-code-btn");
+    if (pairingCodeBtn) pairingCodeBtn.style.display = isEnrolled ? "none" : "flex";
+
     if (enrollmentDetails) {
       if (isEnrolled) {
         enrollmentDetails.style.display = "flex";
@@ -511,6 +520,11 @@ async function loadAgentConfig() {
     if (updateToggle) {
       updateToggle.checked = !currentConfig.disable_update_check;
     }
+    // Off unless switched on: a missing value reads as off.
+    const usageToggle = document.getElementById("usage-report-toggle");
+    if (usageToggle) {
+      usageToggle.checked = currentConfig.share_usage_counts === true;
+    }
     const summaryPrompt = document.getElementById("summary-prompt");
     if (summaryPrompt) {
       summaryPrompt.value = currentConfig.summary_prompt || "";
@@ -526,21 +540,261 @@ async function loadAgentConfig() {
 }
 
 // View Switches
-if (gotoSettingsBtn) {
-  gotoSettingsBtn.addEventListener("click", async () => {
-    dashboardView.style.display = "none";
-    settingsView.style.display = "flex";
-    await loadAgentConfig();
-    // Normalize to the first tab so its content + Save button state are correct on open.
-    const firstTab = document.querySelector(".tab-btn");
-    if (firstTab) firstTab.click();
-  });
+// Opens Settings on `tabId`, or on the first tab, so its content and Save button
+// state are correct on open.
+async function openSettings(tabId) {
+  dashboardView.style.display = "none";
+  settingsView.style.display = "flex";
+  await loadAgentConfig();
+  const tab =
+    (tabId && document.querySelector(`.tab-btn[data-tab="${tabId}"]`)) ||
+    document.querySelector(".tab-btn");
+  if (tab) tab.click();
+  return tab;
 }
+
+if (gotoSettingsBtn) {
+  gotoSettingsBtn.addEventListener("click", () => openSettings());
+}
+
+// Opens one of the app's fixed addresses in the browser or mail app (see
+// src-tauri/src/links.rs). The window names the link; the address lives in Rust.
+// The pressed button says for a moment what happened.
+async function openLink(link, button, openedText = "Opened in your browser") {
+  try {
+    await invoke("open_link", { link });
+    if (button) flashButton(button, openedText);
+    return true;
+  } catch (err) {
+    console.error(`Failed to open ${link}:`, err);
+    if (button) flashButton(button, "Couldn't open it");
+    return false;
+  }
+}
+
+function flashButton(button, text) {
+  if (!button.dataset.label) button.dataset.label = button.innerText;
+  button.innerText = text;
+  clearTimeout(button.flashTimer);
+  button.flashTimer = setTimeout(() => {
+    button.innerText = button.dataset.label;
+  }, 2000);
+}
+
+document.getElementById("connect-row-btn")?.addEventListener("click", async () => {
+  const tab = await openSettings("tab-saas");
+  if (tab) tab.focus();
+});
+
+document.getElementById("get-pairing-code-btn")?.addEventListener("click", (event) => {
+  openLink("pairing_page", event.currentTarget);
+});
+
+// Settings footer: always there.
+document.getElementById("settings-feedback-link")?.addEventListener("click", (event) => {
+  openLink("feedback", event.currentTarget, "Opened in your mail app");
+});
+document.getElementById("settings-star-link")?.addEventListener("click", (event) => {
+  openLink("repository", event.currentTarget);
+});
+
+// Optional home card. Rust decides which one, if any (get_home_card); this only
+// shows it. `homeCardBusy` keeps a refresh from pulling a card away while it is
+// saying thanks.
+const HOME_CARDS = { usage_question: "usage-card", feedback: "feedback-card" };
+let homeCardBusy = false;
+
+async function refreshHomeCard() {
+  if (homeCardBusy) return;
+  try {
+    const card = await invoke("get_home_card");
+    for (const [kind, id] of Object.entries(HOME_CARDS)) {
+      const el = document.getElementById(id);
+      if (el) el.style.display = kind === card ? "flex" : "none";
+    }
+  } catch (err) {
+    console.error("Failed to read the home card:", err);
+  }
+}
+
+// Ends a card: says `doneText` for a moment (or nothing), then hides it and asks
+// for the next one.
+function closeHomeCard(id, doneText) {
+  const card = document.getElementById(id);
+  if (!card) return;
+  const done = card.querySelector(".home-card-done");
+  const actions = card.querySelector(".home-card-actions");
+  const hide = () => {
+    card.style.display = "none";
+    if (done) done.textContent = "";
+    if (actions) actions.style.display = "flex";
+    card.querySelectorAll(".usage-preview-box").forEach((box) => (box.hidden = true));
+    card.querySelectorAll("[aria-expanded]").forEach((btn) => resetPreviewButton(btn));
+    card.querySelectorAll("button").forEach((btn) => (btn.disabled = false));
+    homeCardBusy = false;
+    refreshHomeCard();
+  };
+  if (!doneText) {
+    hide();
+    return;
+  }
+  homeCardBusy = true;
+  if (actions) actions.style.display = "none";
+  if (done) done.textContent = doneText;
+  setTimeout(hide, 2500);
+}
+
+async function finishFeedbackCard(link) {
+  let opened = true;
+  if (link) {
+    try {
+      await invoke("open_link", { link });
+    } catch (err) {
+      console.error(`Failed to open ${link}:`, err);
+      opened = false;
+    }
+  }
+  try {
+    await invoke("finish_feedback_card");
+  } catch (err) {
+    console.error("Failed to save the feedback card:", err);
+  }
+  const doneText = !link
+    ? ""
+    : !opened
+      ? "Couldn't open it. Settings has the same links at the bottom."
+      : link === "feedback"
+        ? "Thanks. Your mail app has a new message ready."
+        : "Thanks. The repository is open in your browser.";
+  closeHomeCard("feedback-card", doneText);
+}
+
+// The usage report (src-tauri/src/usage_report.rs). Off unless switched on. The body
+// shown here comes from the same Rust function that builds the real request.
+function resetPreviewButton(button) {
+  button.setAttribute("aria-expanded", "false");
+  if (button.dataset.label) button.innerText = button.dataset.label;
+}
+
+// The body is one line of JSON. Shown one field per line so the seven fields can be
+// counted at a glance; parsing keeps their order and values exactly.
+function formatUsageBody(body) {
+  try {
+    return JSON.stringify(JSON.parse(body), null, 2);
+  } catch {
+    return body;
+  }
+}
+
+async function toggleUsagePreview(button, box) {
+  const pre = box.querySelector("pre");
+  const opening = box.hidden;
+  if (!button.dataset.label) button.dataset.label = button.innerText;
+  box.hidden = !opening;
+  button.setAttribute("aria-expanded", String(opening));
+  button.innerText = opening ? "Hide what is sent" : button.dataset.label;
+  if (!opening) return;
+  pre.textContent = "Loading…";
+  try {
+    const status = await invoke("get_usage_report_status");
+    pre.textContent = formatUsageBody(status.body);
+  } catch (err) {
+    console.error("Failed to build the usage report preview:", err);
+    pre.textContent = "Couldn't build the report just now. Please try again.";
+  }
+}
+
+document.getElementById("usage-card-preview-btn")?.addEventListener("click", (event) => {
+  toggleUsagePreview(event.currentTarget, document.getElementById("usage-card-preview"));
+});
+
+async function answerUsageQuestion(share) {
+  const card = document.getElementById("usage-card");
+  const buttons = card ? [...card.querySelectorAll(".home-card-actions button")] : [];
+  buttons.forEach((btn) => (btn.disabled = true));
+  try {
+    await invoke("answer_usage_question", { share });
+    closeHomeCard(
+      "usage-card",
+      share ? "Thanks. Usage counts are on. You can turn them off in Settings, under Connect." : ""
+    );
+  } catch (err) {
+    console.error("Failed to save the usage answer:", err);
+    buttons.forEach((btn) => (btn.disabled = false));
+    const done = card?.querySelector(".home-card-done");
+    if (done) done.textContent = "Couldn't save that. Please try again.";
+  }
+}
+
+document.getElementById("usage-share-btn")?.addEventListener("click", () => answerUsageQuestion(true));
+document.getElementById("usage-decline-btn")?.addEventListener("click", () => answerUsageQuestion(false));
+
+function formatWhen(secs) {
+  return new Date(secs * 1000).toLocaleString([], { dateStyle: "medium", timeStyle: "short" });
+}
+
+// Settings → Connect: "Last sent" and, if open, the body that would go now.
+async function refreshUsageStatus() {
+  const last = document.getElementById("usage-report-last");
+  const box = document.getElementById("usage-report-preview");
+  try {
+    const status = await invoke("get_usage_report_status");
+    const toggle = document.getElementById("usage-report-toggle");
+    if (toggle) toggle.checked = status.enabled;
+    if (box && !box.hidden) box.querySelector("pre").textContent = formatUsageBody(status.body);
+    if (last) {
+      const sentAt = status.last_sent_at || 0;
+      let text = sentAt ? `Last sent: ${formatWhen(sentAt)}.` : "Nothing sent yet.";
+      if (status.last_attempt_at > sentAt) {
+        text += ` The try on ${formatWhen(status.last_attempt_at)} did not go through.`;
+      }
+      last.textContent = text;
+    }
+  } catch (err) {
+    console.error("Failed to read the usage report status:", err);
+    if (last) last.textContent = "";
+  }
+}
+
+document.getElementById("usage-report-preview-btn")?.addEventListener("click", (event) => {
+  toggleUsagePreview(event.currentTarget, document.getElementById("usage-report-preview"));
+});
+
+let usageSavedTimer = null;
+document.getElementById("usage-report-toggle")?.addEventListener("change", async (event) => {
+  const toggle = event.target;
+  const enabled = toggle.checked;
+  const saved = document.getElementById("usage-report-saved");
+  toggle.disabled = true;
+  try {
+    await invoke("set_usage_report_enabled", { enabled });
+    if (saved) {
+      saved.textContent = enabled ? "Saved. Usage counts are on." : "Saved. Usage counts are off.";
+      clearTimeout(usageSavedTimer);
+      usageSavedTimer = setTimeout(() => (saved.textContent = ""), 3000);
+    }
+    refreshHomeCard();
+    refreshUsageStatus();
+    // The first report goes right after a yes; show it once it has had time to.
+    if (enabled) setTimeout(refreshUsageStatus, 5000);
+  } catch (err) {
+    console.error("Failed to save the usage report setting:", err);
+    toggle.checked = !enabled;
+    if (saved) saved.textContent = "";
+  } finally {
+    toggle.disabled = false;
+  }
+});
+
+document.getElementById("feedback-send-btn")?.addEventListener("click", () => finishFeedbackCard("feedback"));
+document.getElementById("feedback-star-btn")?.addEventListener("click", () => finishFeedbackCard("repository"));
+document.getElementById("feedback-dismiss-btn")?.addEventListener("click", () => finishFeedbackCard(null));
 
 if (backToDashboardBtn) {
   backToDashboardBtn.addEventListener("click", () => {
     dashboardView.style.display = "flex";
     settingsView.style.display = "none";
+    refreshHomeCard();
     // Metrics freeze while Settings is open (the interval guard requires the dashboard
     // view to be visible), so snap them back to current on return instead of waiting up
     // to 10s for the next tick.
@@ -571,6 +825,9 @@ tabButtons.forEach(btn => {
     }
     if (targetTabId === "tab-permissions") {
       checkPermissionsStatus();
+    }
+    if (targetTabId === "tab-saas") {
+      refreshUsageStatus();
     }
   });
 });
@@ -998,6 +1255,7 @@ if (fixPermissionsBtn) {
 checkStatus();
 checkPermissionsStatus();
 checkCaptureHealth();
+refreshHomeCard();
 
 // Refresh whenever the window regains focus, so a backgrounded window snaps to
 // current the moment it is looked at. The WebView's setInterval is throttled/paused
@@ -1012,6 +1270,7 @@ function refreshOnFocus() {
   // startup snapshot forever (never updating on focus, the 10s loop, or a new day).
   if (dashboardView.style.display === "flex") {
     refreshMetrics();
+    refreshHomeCard();
   }
 }
 // Native OS focus event from Rust (fires reliably on app reactivation, where the DOM
