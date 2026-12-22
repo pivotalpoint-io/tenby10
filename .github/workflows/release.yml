@@ -74,11 +74,17 @@ jobs:
       - name: Run Tests
         run: cargo test
 
+  # Installs a Windows build of this same commit and starts it. `publish` builds and
+  # uploads in one step, so this runs before it, on its own build.
+  windows-launch:
+    name: Windows Launch Check
+    uses: ./.github/workflows/windows-launch.yml
+
   publish:
     name: Build & Publish Release
     # Apple signing/notarization secrets live in the "Production" environment.
     environment: Production
-    needs: [daemon-test, desktop-test]
+    needs: [daemon-test, desktop-test, windows-launch]
     strategy:
       matrix:
         platform: [macos-latest, windows-latest]

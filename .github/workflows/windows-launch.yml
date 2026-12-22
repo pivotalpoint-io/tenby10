@@ -1,0 +1,80 @@
+name: Windows Launch Check
+
+# Builds the Windows installer with the release profile, installs it, starts the app and
+# checks that its window can call the app (scripts/windows_launch_check.ps1). The unit
+# tests in ci.yml never start the packaged app.
+#
+# Runs on pull requests that can change how the app starts, and before every release:
+# release.yml calls it and publishes only if it passes.
+#
+# Actions are pinned to a commit SHA for the reason given in release.yml.
+
+on:
+  pull_request:
+    branches: [ "main" ]
+    paths:
+      - 'daemon/**'
+      - 'desktop/**'
+      - 'scripts/windows_launch_check.ps1'
+      - '.github/workflows/windows-launch.yml'
+  workflow_call:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
+
+jobs:
+  launch:
+    name: Packaged Windows app starts
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+
+      - name: Setup Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: lts/*
+          cache: 'npm'
+          cache-dependency-path: desktop/package-lock.json
+
+      - name: Install Node dependencies
+        run: npm ci
+        working-directory: desktop
+
+      - name: Stage assets
+        shell: bash
+        run: |
+          mkdir -p desktop/src-tauri/icons
+          cp -r desktop/src-tauri/icons_prod/* desktop/src-tauri/icons/
+          cp desktop/src-tauri/icons_prod/32x32.png desktop/src/favicon.png
+          cp desktop/src-tauri/icons_prod/128x128.png daemon/src/logo.png
+          cp desktop/src-tauri/icons_prod/32x32.png daemon/src/favicon.png
+
+      - name: Cache dependencies
+        uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2.9.2
+        with:
+          workspaces: desktop/src-tauri
+
+      - name: Build the installer
+        run: npm run tauri build -- --bundles nsis
+        working-directory: desktop
+
+      - name: Install it
+        shell: pwsh
+        run: |
+          $setup = @(Get-ChildItem desktop/src-tauri/target/release/bundle/nsis/*-setup.exe)
+          if ($setup.Count -ne 1) { throw "Expected one installer, found $($setup.Count)." }
+          $run = Start-Process $setup[0].FullName -ArgumentList '/S' -Wait -PassThru
+          if ($run.ExitCode -ne 0) { throw "The installer ended with exit code $($run.ExitCode)." }
+          $app = @(Get-ChildItem "$env:LOCALAPPDATA\tenby10\*.exe" -Exclude uninstall.exe)
+          if ($app.Count -ne 1) { throw "Expected one installed app, found $($app.Count)." }
+          "APP_EXE=$($app[0].FullName)" >> $env:GITHUB_ENV
+
+      - name: Start it and check its window
+        shell: pwsh
+        run: ./scripts/windows_launch_check.ps1 -Exe $env:APP_EXE
