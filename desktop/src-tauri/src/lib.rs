@@ -1121,6 +1121,10 @@ async fn open_automation_settings(app: tauri::AppHandle) -> Result<(), String> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // Before the lock: data from an earlier Windows build may have to move first, and an
+    // older version that is still running is then found by its own lock.
+    daemon::env::prepare_app_home();
+
     // 0. Ensure single instance per environment
     let app_home = daemon::env::get_app_home();
     let mut lock_path = app_home.clone();

@@ -1,6 +1,8 @@
 pub mod config;
 pub mod daemon;
 pub mod dashboard;
+#[cfg(any(windows, test))]
+mod data_move;
 pub mod db;
 pub mod debrief;
 pub mod entropy;

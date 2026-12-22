@@ -24,6 +24,7 @@ async fn main() {
         run_capture_trace(&args);
     }
 
+    daemon::env::prepare_app_home();
     let app_home = daemon::env::get_app_home();
     let mut db_path = app_home.clone();
     db_path.push("tenby10.db");
