@@ -16,8 +16,9 @@ env:
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
 # The macOS jobs use Intel runners because Apple silicon ones are at times too scarce to
-# get, and GitHub cancels a job that waits 15 minutes. release.yml runs the same checks on
-# Apple silicon before it builds. The label is a fixed version, so it needs a bump by hand.
+# get, and GitHub cancels a job that waits 15 minutes. The checks in release.yml do the same,
+# so no workflow runs the tests on Apple silicon; the pre-commit hook does on such a Mac.
+# The label is a fixed version, so it needs a bump by hand in both files.
 jobs:
   daemon-ci:
     name: Daemon CI
