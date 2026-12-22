@@ -15,10 +15,13 @@ env:
   CARGO_TERM_COLOR: always
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# The macOS jobs use Intel runners because Apple silicon ones are at times too scarce to
+# get, and GitHub cancels a job that waits 15 minutes. release.yml runs the same checks on
+# Apple silicon before it builds. The label is a fixed version, so it needs a bump by hand.
 jobs:
   daemon-ci:
     name: Daemon CI
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: daemon
@@ -79,7 +82,7 @@ jobs:
 
   desktop-ci:
     name: Desktop CI
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: desktop/src-tauri
