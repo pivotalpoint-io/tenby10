@@ -453,10 +453,26 @@ mod tests {
     }
 
     #[cfg(windows)]
+    fn icacls(path: &Path, args: &[&str]) {
+        let run = std::process::Command::new("icacls")
+            .arg(path)
+            .args(args)
+            .output();
+        assert!(run.unwrap().status.success(), "icacls {path:?} {args:?}");
+    }
+
+    #[cfg(windows)]
     #[test]
     fn ownership_is_read_from_windows() {
         let f = Folders::new("owner");
-        assert!(owned_by_this_account(&f.old.join(DATABASE)));
+        let database = f.old.join(DATABASE);
+        // In an elevated process, as in CI, a new file belongs to the Administrators group.
+        assert!(owned_by_this_account(&database));
+        // For everyone else it belongs to the user, so check that case by name as well.
+        let user = std::env::var("USERNAME").unwrap();
+        icacls(&database, &["/setowner", &user]);
+        assert!(owned_by_this_account(&database));
+
         let system = std::env::var("SystemRoot").unwrap() + r"\System32\kernel32.dll";
         assert!(!owned_by_this_account(Path::new(&system)));
         assert!(!owned_by_this_account(&f.old.join("missing")));
@@ -466,13 +482,6 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn moved_files_do_not_keep_the_old_permissions() {
-        let icacls = |path: &Path, args: &[&str]| {
-            let run = std::process::Command::new("icacls")
-                .arg(path)
-                .args(args)
-                .output();
-            assert!(run.unwrap().status.success(), "icacls {path:?} {args:?}");
-        };
         let f = Folders::new("permissions");
         // `WD` is Everyone in the permission strings icacls saves, in any language.
         let open_to_everyone = |path: &Path| {
