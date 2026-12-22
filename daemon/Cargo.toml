@@ -35,4 +35,9 @@ core-graphics = "0.25"
 core-foundation = "0.10"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-winapi = { version = "0.3", features = ["winuser"] }
+# winuser: the low-level hooks. The rest: who owns a file, asked when existing data moves
+# into the user's profile (data_move.rs).
+winapi = { version = "0.3", features = [
+    "accctrl", "aclapi", "handleapi", "processthreadsapi", "securitybaseapi", "winbase",
+    "winerror", "winnt", "winuser",
+] }

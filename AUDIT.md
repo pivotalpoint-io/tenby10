@@ -506,7 +506,15 @@ Run them with `cd daemon && cargo test`.
 ## 5. Local storage & tamper-evidence
 
 - Everything lives under `~/.tenby10/` (or `~/.tenby10_dev/` in debug); overridable via
-  `TENBY10_HOME` — see [env.rs](daemon/src/env.rs).
+  `TENBY10_HOME` — see [env.rs](daemon/src/env.rs). On Windows that is `%USERPROFILE%\.tenby10\`, and
+  the folder has the permissions of the user's profile; the app sets none of its own there.
+- **Data from earlier Windows builds moves there.** Windows builds up to v0.11.0 used `\tmp\.tenby10\`
+  on the current drive, normally `C:`, where other accounts on the same computer can usually open it.
+  The first start of a later build copies this account's files into the profile and then deletes the
+  old ones ([data_move.rs](daemon/src/data_move.rs)). It never overwrites a folder already in the
+  profile, and it neither takes nor deletes files owned by another account. If the copy can't finish,
+  the app keeps using the old folder and tries again on the next start. Locked by the `tests` module
+  in the same file.
 - Slot summaries are hash-chained with SHA-256 over a **canonical payload covering every stored
   field** (score, segments, keystrokes, clicks, app categories, LLM reasoning hash, **effective-config
   hash**, parent link) — `canonical_slot_payload` in [db.rs](daemon/src/db.rs). Hand-editing *any* field
@@ -896,4 +904,4 @@ as the source you can read above. It is a supply-chain control, not a behavioura
 scoring rule, update the relevant row here in the same PR. Adding an endpoint without touching §2 is
 how this guide last went stale (#84) — command 3 in "How to verify" now catches that.*
 
-*Last checked line-by-line against the code on 2026-08-19; §7 added and checked on 2026-09-15, and updated on 2026-09-16; §2 item 4 (update check) added on 2026-11-23; §2 item 5 (usage report) added on 2026-12-16; §2 item 6 (feedback) added on 2026-12-16.*
+*Last checked line-by-line against the code on 2026-08-19; §7 added and checked on 2026-09-15, and updated on 2026-09-16; §2 item 4 (update check) added on 2026-11-23; §2 item 5 (usage report) added on 2026-12-16; §2 item 6 (feedback) added on 2026-12-16; §5 (the data folder on Windows) updated on 2026-12-22.*

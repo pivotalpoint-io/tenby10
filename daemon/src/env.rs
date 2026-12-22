@@ -1,6 +1,8 @@
 use crate::config::AgentConfig;
 use std::env;
+use std::ffi::OsString;
 use std::path::{Path, PathBuf};
+use std::sync::OnceLock;
 
 /// Returns true if the application is running in development mode.
 ///
@@ -28,20 +30,64 @@ pub fn is_dev() -> bool {
 /// Returns the base directory for app data (config, db).
 /// Priority:
 /// 1. TENBY10_HOME environment variable.
-/// 2. ~/.tenby10_dev (in debug builds).
-/// 3. ~/.tenby10 (in release builds).
+/// 2. The folder an earlier Windows build used, for a run that could not move the data
+///    out of it yet ([`prepare_app_home`]).
+/// 3. ~/.tenby10_dev (in debug builds).
+/// 4. ~/.tenby10 (in release builds).
+///
+/// `~` is the user's own folder: `$HOME`, or `%USERPROFILE%` on Windows, which does not
+/// normally set `HOME`.
 pub fn get_app_home() -> PathBuf {
     if let Ok(home_env) = env::var("TENBY10_HOME") {
         return PathBuf::from(home_env);
     }
-
-    let mut path = PathBuf::from(env::var("HOME").unwrap_or_else(|_| "/tmp".to_string()));
-    if is_dev() {
-        path.push(".tenby10_dev");
-    } else {
-        path.push(".tenby10");
+    if let Some(old) = HOME_FOR_THIS_RUN.get() {
+        return old.clone();
     }
-    path
+    user_home(env::var_os("HOME"), env::home_dir()).join(app_folder_name())
+}
+
+/// Set at most once, by [`prepare_app_home`], before anything reads the app data.
+static HOME_FOR_THIS_RUN: OnceLock<PathBuf> = OnceLock::new();
+
+fn app_folder_name() -> &'static str {
+    if is_dev() { ".tenby10_dev" } else { ".tenby10" }
+}
+
+/// The user's own folder: `HOME` if it is set, else what the system says. The temporary
+/// folder stands in only if the system has no answer.
+fn user_home(home: Option<OsString>, from_system: Option<PathBuf>) -> PathBuf {
+    home.filter(|home| !home.is_empty())
+        .map(PathBuf::from)
+        .or(from_system.filter(|home| !home.as_os_str().is_empty()))
+        .unwrap_or_else(env::temp_dir)
+}
+
+/// Brings the data of earlier Windows builds into the user's own folder (#241). Call it
+/// first thing, before the lock, the config or the database is opened. Does nothing on
+/// other platforms, or when `TENBY10_HOME` says where the data is.
+pub fn prepare_app_home() {
+    #[cfg(windows)]
+    {
+        use crate::data_move::{Outcome, move_app_data, old_folders, owned_by_this_account};
+        if env::var_os("TENBY10_HOME").is_some() {
+            return;
+        }
+        let home = get_app_home();
+        for old in old_folders(app_folder_name()) {
+            if old == home {
+                continue;
+            }
+            match move_app_data(&old, &home, &owned_by_this_account) {
+                Outcome::Nothing => {}
+                Outcome::Moved => return,
+                Outcome::StillInOld => {
+                    let _ = HOME_FOR_THIS_RUN.set(old);
+                    return;
+                }
+            }
+        }
+    }
 }
 
 /// Owner-only modes for the app data directory and the files in it (#95).
@@ -235,6 +281,18 @@ fn debug_http_enabled_from(value: Option<&str>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_app_data_is_in_the_users_own_folder() {
+        let home = |home: Option<&str>, system: Option<&str>| {
+            user_home(home.map(OsString::from), system.map(PathBuf::from))
+        };
+        assert_eq!(home(Some("/a"), Some("/b")), Path::new("/a"));
+        // Windows does not normally set HOME.
+        assert_eq!(home(None, Some("/b")), Path::new("/b"));
+        assert_eq!(home(Some(""), Some("/b")), Path::new("/b"));
+        assert_eq!(home(None, None), env::temp_dir());
+    }
 
     #[test]
     fn test_debug_http_is_off_unless_explicitly_enabled() {
