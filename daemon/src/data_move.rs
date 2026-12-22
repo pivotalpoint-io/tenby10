@@ -466,24 +466,28 @@ mod tests {
     #[cfg(windows)]
     #[test]
     fn moved_files_do_not_keep_the_old_permissions() {
-        // `WD` is Everyone in a permission string, whatever language Windows is in.
-        let open_to_everyone = |path: &Path| {
-            let script = format!("(Get-Acl -LiteralPath '{}').Sddl", path.display());
-            let out = std::process::Command::new("powershell")
-                .args(["-NoProfile", "-Command", &script])
-                .output()
-                .unwrap();
-            let sddl = String::from_utf8_lossy(&out.stdout).into_owned();
-            assert!(sddl.contains("D:"), "no permissions read: {sddl}");
-            sddl.contains(";;;WD)")
+        let icacls = |path: &Path, args: &[&str]| {
+            let run = std::process::Command::new("icacls")
+                .arg(path)
+                .args(args)
+                .output();
+            assert!(run.unwrap().status.success(), "icacls {path:?} {args:?}");
         };
         let f = Folders::new("permissions");
-        let granted = std::process::Command::new("icacls")
-            .arg(&f.old)
-            .args(["/grant", "*S-1-1-0:(OI)(CI)M", "/t"])
-            .output()
-            .unwrap();
-        assert!(granted.status.success());
+        // `WD` is Everyone in the permission strings icacls saves, in any language.
+        let open_to_everyone = |path: &Path| {
+            let saved = f.root.join("permissions.txt");
+            icacls(path, &["/save", saved.to_str().unwrap()]);
+            let utf16: Vec<u16> = fs::read(&saved)
+                .unwrap()
+                .chunks_exact(2)
+                .map(|pair| u16::from_le_bytes([pair[0], pair[1]]))
+                .collect();
+            let permissions = String::from_utf16_lossy(&utf16);
+            assert!(permissions.contains("D:"), "nothing read: {permissions}");
+            permissions.contains(";;;WD)")
+        };
+        icacls(&f.old, &["/grant", "*S-1-1-0:(OI)(CI)M", "/t"]);
         assert!(open_to_everyone(&f.old.join(DATABASE)));
 
         assert_eq!(f.run(), Outcome::Moved);
