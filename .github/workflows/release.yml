@@ -22,10 +22,12 @@ env:
   CARGO_TERM_COLOR: always
   FORCE_JAVASCRIPT_ACTIONS_TO_NODE24: true
 
+# The two macOS checks use Intel runners for the reason given in ci.yml. Only the macOS build
+# in `publish` needs an Apple silicon one.
 jobs:
   daemon-test:
     name: Daemon Quality Check
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: daemon
@@ -49,7 +51,7 @@ jobs:
 
   desktop-test:
     name: Desktop Quality Check
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     defaults:
       run:
         working-directory: desktop/src-tauri
