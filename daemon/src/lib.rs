@@ -9,6 +9,7 @@ pub mod entropy;
 pub mod env;
 pub mod evaluator;
 pub mod fixtures;
+pub mod hidden_input;
 pub mod llm;
 pub mod provenance;
 pub mod sync;

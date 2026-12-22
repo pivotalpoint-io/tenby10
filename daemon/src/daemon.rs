@@ -38,6 +38,9 @@ pub struct TelemetryState {
     /// Unix-ms timestamp of the last title-readability observation (0 = none yet).
     /// Throttles [`TelemetryState::refresh_window_title_health`].
     pub last_title_check_ms: AtomicI64,
+    /// The program whose input Windows last kept from tenby10 (see [`crate::hidden_input`]).
+    /// In memory only.
+    pub hidden_input_app: Mutex<Option<String>>,
 }
 
 /// Rolling anti-automation window sizes (ADR 0002 addendum). Anti-automation
@@ -108,6 +111,20 @@ impl TelemetryState {
             window_titles_ok: AtomicBool::new(true),
             empty_title_streak: AtomicU32::new(0),
             last_title_check_ms: AtomicI64::new(0),
+            hidden_input_app: Mutex::new(None),
+        }
+    }
+
+    /// Fold one minute into the hidden-input notice. `hidden` is asked only when nothing
+    /// was counted. Counted input in the named program ends the notice.
+    pub fn record_hidden_input(&self, app: &str, had_input: bool, hidden: impl FnOnce() -> bool) {
+        let mut named = self.hidden_input_app.lock().unwrap();
+        if had_input {
+            if named.as_deref() == Some(app) {
+                *named = None;
+            }
+        } else if hidden() {
+            *named = Some(app.to_string());
         }
     }
 
@@ -357,6 +374,9 @@ pub fn start_daemon_loop(db: Arc<Database>, state: Arc<TelemetryState>) {
         let mouse_click_count = state.mouse_click_count.load(Ordering::Relaxed);
         let scroll_event_count = state.scroll_event_count.load(Ordering::Relaxed);
         let mouse_distance = *state.mouse_distance.lock().unwrap();
+
+        let had_input = keystroke_count > 0 || mouse_click_count > 0 || scroll_event_count > 0;
+        state.record_hidden_input(&active_app, had_input, crate::hidden_input::is_hidden_now);
 
         // Evaluate activity state using the evaluator
         let mouse_pos = state.mouse_positions.lock().unwrap().clone();
@@ -1676,6 +1696,26 @@ mod tests {
             title_probe_due(now + 60_000, now),
             "clock jumped backwards -> probe rather than latch"
         );
+    }
+
+    #[test]
+    fn hidden_input_names_the_program_until_its_input_is_counted() {
+        let state = TelemetryState::new();
+        let named = || state.hidden_input_app.lock().unwrap().clone();
+
+        state.record_hidden_input("Notepad", false, || false);
+        assert_eq!(named(), None, "an idle minute raises nothing");
+
+        state.record_hidden_input("Registry Editor", false, || true);
+        assert_eq!(named().as_deref(), Some("Registry Editor"));
+
+        state.record_hidden_input("Notepad", true, || unreachable!("input was counted"));
+        assert_eq!(named().as_deref(), Some("Registry Editor"));
+
+        state.record_hidden_input("Registry Editor", true, || {
+            unreachable!("input was counted")
+        });
+        assert_eq!(named(), None);
     }
 
     #[test]

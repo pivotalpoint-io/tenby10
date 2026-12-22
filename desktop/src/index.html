@@ -35,6 +35,13 @@
         <button id="fix-permissions-btn" class="btn btn-sm btn-outline">Fix permissions</button>
       </div>
 
+      <!-- Hidden Input Banner: Windows keeps input in administrator programs from tenby10 -->
+      <div id="hidden-input-banner" class="alert-banner warning" style="display: none;">
+        <span class="alert-icon">⚠️</span>
+        <span class="alert-message" id="hidden-input-message"></span>
+        <button id="hidden-input-dismiss-btn" class="btn btn-sm btn-outline" style="flex-shrink: 0;">Got it</button>
+      </div>
+
       <!-- Update Banner: shown when the once-a-day check finds a newer release -->
       <div id="update-banner" class="alert-banner info" style="display: none;">
         <span class="alert-message" id="update-banner-message">A new version of tenby10 is ready.</span>

@@ -22,6 +22,8 @@ Or take the `.dmg` straight from [the latest release](https://github.com/pivotal
 
 Windows installers ship with every release too, but they are **not code-signed yet**, so SmartScreen shows an unknown-publisher warning. That is it doing its job on an unsigned installer rather than a sign of anything wrong: verify the download through its [build provenance](#verifying-a-release-download) or build it yourself.
 
+On Windows, typing and clicks in a program that runs as administrator are not counted, because Windows keeps them from apps without those rights. tenby10 says so when it happens.
+
 Uninstalling with `brew uninstall --cask tenby10` leaves your ledger under `~/.tenby10` alone, because it is your record and not ours. `--zap` deletes it.
 
 If tenby10 is useful to you, a star on this repository helps other people find it.
