@@ -335,13 +335,10 @@ pub fn start_daemon_loop(db: Arc<Database>, state: Arc<TelemetryState>) {
             .unwrap_or_default()
             .as_secs() as i64;
 
-        // Scrape frontmost window (we need this early to check Windows lock state)
         let (active_app, active_title, raw_title_present) = read_active_window();
 
-        let is_locked_mac = crate::sys_state::is_locked_or_asleep();
-        let is_locked_win = active_app == "LockApp.exe" || active_app == "LogonUI.exe";
-
-        if is_locked_mac || is_locked_win {
+        // `LockApp.exe` is the Windows lock screen, before the sign-in prompt.
+        if crate::sys_state::is_locked_or_asleep() || active_app == "LockApp.exe" {
             println!(
                 "[{}] System is locked or asleep. Skipping telemetry.",
                 timestamp

@@ -71,15 +71,92 @@ pub fn is_locked_or_asleep() -> bool {
     result.unwrap_or(false)
 }
 
+/// Asks Windows whether this session is locked. The front window cannot answer that: while
+/// the sign-in screen is up, Windows gives other processes no front window at all.
 #[cfg(target_os = "windows")]
 pub fn is_locked_or_asleep() -> bool {
-    // Windows logic: We check the active window name inside the main loop instead
-    // (e.g. "LockApp.exe", "LogonUI.exe")
-    false
+    // No answer counts as unlocked, as on macOS.
+    session_flags() == Some(WTS_SESSIONSTATE_LOCK)
+}
+
+// From wtsapi32.h. The `winapi` crate declares none of these.
+#[cfg(target_os = "windows")]
+const WTS_SESSIONSTATE_LOCK: i32 = 0;
+
+/// The lock flag Windows keeps for the session this process runs in: 0 locked, 1 unlocked,
+/// -1 unknown.
+#[cfg(target_os = "windows")]
+fn session_flags() -> Option<i32> {
+    use std::ffi::c_void;
+
+    const WTS_CURRENT_SESSION: u32 = u32::MAX;
+    const WTS_SESSION_INFO_EX: i32 = 25;
+
+    /// The start of `WTSINFOEXW`; the names and times after the flag are not read.
+    #[repr(C)]
+    struct SessionInfo {
+        level: u32,
+        /// The rest is 8-byte aligned, for the timestamps further on.
+        _padding: u32,
+        _session_id: u32,
+        _connect_state: i32,
+        session_flags: i32,
+    }
+
+    #[link(name = "wtsapi32")]
+    unsafe extern "system" {
+        fn WTSQuerySessionInformationW(
+            server: *mut c_void,
+            session_id: u32,
+            info_class: i32,
+            buffer: *mut *mut c_void,
+            bytes: *mut u32,
+        ) -> i32;
+        fn WTSFreeMemory(memory: *mut c_void);
+    }
+
+    let mut buffer = std::ptr::null_mut();
+    let mut bytes = 0;
+    // SAFETY: a null server is this computer, and both out-pointers are valid. On success
+    // Windows owns a buffer of `bytes` bytes, read only when it is long enough and freed once.
+    unsafe {
+        if WTSQuerySessionInformationW(
+            std::ptr::null_mut(),
+            WTS_CURRENT_SESSION,
+            WTS_SESSION_INFO_EX,
+            &mut buffer,
+            &mut bytes,
+        ) == 0
+            || buffer.is_null()
+        {
+            return None;
+        }
+        let flags = if bytes as usize >= size_of::<SessionInfo>() {
+            let info = buffer.cast::<SessionInfo>().read_unaligned();
+            (info.level == 1).then_some(info.session_flags)
+        } else {
+            None
+        };
+        WTSFreeMemory(buffer);
+        flags
+    }
 }
 
 #[cfg(not(any(target_os = "macos", target_os = "windows")))]
 pub fn is_locked_or_asleep() -> bool {
     // Linux/Other fallback
     false
+}
+
+#[cfg(all(test, target_os = "windows"))]
+mod tests {
+    use super::*;
+
+    /// Tests run in a signed-in, unlocked session. Any other value here means the answer is
+    /// read from the wrong place in the buffer.
+    #[test]
+    fn windows_reports_an_unlocked_session() {
+        assert_eq!(session_flags(), Some(1));
+        assert!(!is_locked_or_asleep());
+    }
 }

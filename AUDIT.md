@@ -42,7 +42,7 @@ auditable; the cloud portal is not part of this repository.
 | # | Claim | Status | Primary evidence |
 |---|-------|--------|------------------|
 | 1 | No key **content** is captured (not a keylogger) | ✅ Verified in code | [daemon.rs:246](daemon/src/daemon.rs#L246) — `KeyPress(_)` discards the key value |
-| 2 | Only counts/metadata are stored per minute | ✅ Verified | [daemon.rs:414](daemon/src/daemon.rs#L414), [db.rs schema](daemon/src/db.rs) |
+| 2 | Only counts/metadata are stored per minute | ✅ Verified | [daemon.rs:418](daemon/src/daemon.rs#L418), [db.rs schema](daemon/src/db.rs) |
 | 3 | No screen capture exists at all | ✅ Verified | No capture code in the client (ADR 0018) — §3 has the grep and names the two lookalike symbols it deliberately excludes |
 | 4 | Raw keystrokes never leave the machine; **raw** window titles never reach tenby10 | ⚠️ Verified, but narrowed on 2026-08-14 | Still true of raw titles: no upload payload has a title field ([sync.rs:85](daemon/src/sync.rs#L85), [sync.rs:168](daemon/src/sync.rs#L168), [sync.rs:185](daemon/src/sync.rs#L185)). What changed: a title-*derived* sentence now does reach tenby10, in the daily work note (§2) — row 9 is what constrains it. Raw titles still go only to your own BYOK provider (row 5) |
 | 5 | Cloud sync (when enrolled) is count/category summaries + hashes + config + your daily work notes; your BYOK provider is the only other destination for your data | ✅ Verified, scope corrected | Five endpoints, all inventoried in §2 — [sync.rs](daemon/src/sync.rs). BYOK calls live in [llm.rs](daemon/src/llm.rs), reached from slot scoring, note writing, and debrief writing (`generate_pending_debriefs`, [daemon.rs](daemon/src/daemon.rs)); the debrief's output stays local (§1a) |
@@ -95,7 +95,9 @@ An auditor should confirm there is **no** branch anywhere that reads the key val
 [How to verify](#how-to-verify).
 
 ### What a minute log actually contains
-Written once per 60s at [daemon.rs:414-423](daemon/src/daemon.rs#L414):
+Written once per 60s at [daemon.rs:418-427](daemon/src/daemon.rs#L418). Nothing is written while
+tracking is paused or the computer is locked, or on a Mac while its display is off
+([sys_state.rs](daemon/src/sys_state.rs)):
 
 | Field | Example | Sensitive? |
 |-------|---------|-----------|
