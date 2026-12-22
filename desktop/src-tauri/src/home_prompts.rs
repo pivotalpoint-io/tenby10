@@ -9,9 +9,9 @@
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
-/// Days with recorded activity before the feedback card appears. Two, so the card asks
-/// people who came back after their first day.
-pub const FEEDBACK_AFTER_ACTIVE_DAYS: u32 = 2;
+/// Days with recorded activity before the feedback card appears. One, so it shows from
+/// the first day, once the first ten-minute record is logged.
+pub const FEEDBACK_AFTER_ACTIVE_DAYS: u32 = 1;
 
 /// What the home screen prompts have been told so far.
 #[derive(serde::Serialize, serde::Deserialize, Default, Clone, Debug, PartialEq, Eq)]
@@ -42,17 +42,19 @@ pub enum HomeCard {
 
 /// Which optional card the home screen shows, given what was answered, whether the
 /// usage report is already on, and how many local days have recorded activity. The
-/// usage question comes first while it is unanswered; the feedback card waits for it.
+/// feedback card comes first once there is activity, whether or not the usage question
+/// was answered. The usage question shows before that, and after the feedback card is
+/// done.
 pub fn choose_card(
     state: &PromptState,
     usage_report_on: bool,
     active_days: u32,
 ) -> Option<HomeCard> {
-    if !state.usage_question_answered && !usage_report_on {
-        return Some(HomeCard::UsageQuestion);
-    }
     if !state.feedback_card_done && active_days >= FEEDBACK_AFTER_ACTIVE_DAYS {
         return Some(HomeCard::Feedback);
+    }
+    if !state.usage_question_answered && !usage_report_on {
+        return Some(HomeCard::UsageQuestion);
     }
     None
 }
@@ -143,28 +145,36 @@ mod tests {
     }
 
     #[test]
-    fn the_usage_question_comes_first_until_answered() {
-        let fresh = PromptState::default();
-        assert_eq!(choose_card(&fresh, false, 0), Some(HomeCard::UsageQuestion));
-        // Pending, it holds the feedback card back however many days there are.
-        assert_eq!(
-            choose_card(&fresh, false, 30),
-            Some(HomeCard::UsageQuestion)
-        );
-        // Switched on in Settings first: nothing left to ask.
-        assert_eq!(choose_card(&fresh, true, 0), None);
-        assert_eq!(choose_card(&answered(), false, 0), None);
+    fn the_feedback_card_shows_from_the_first_active_day() {
+        // Whether or not the usage question was answered, or the report is on.
+        for state in [PromptState::default(), answered()] {
+            for usage_on in [false, true] {
+                for days in [1, 2, 40] {
+                    assert_eq!(
+                        choose_card(&state, usage_on, days),
+                        Some(HomeCard::Feedback)
+                    );
+                }
+            }
+        }
     }
 
     #[test]
-    fn the_feedback_card_waits_for_two_active_days() {
-        for usage_on in [false, true] {
-            let state = answered();
-            assert_eq!(choose_card(&state, usage_on, 0), None);
-            assert_eq!(choose_card(&state, usage_on, 1), None);
-            assert_eq!(choose_card(&state, usage_on, 2), Some(HomeCard::Feedback));
-            assert_eq!(choose_card(&state, usage_on, 40), Some(HomeCard::Feedback));
-        }
+    fn the_usage_question_shows_before_activity_and_after_feedback() {
+        let fresh = PromptState::default();
+        assert_eq!(choose_card(&fresh, false, 0), Some(HomeCard::UsageQuestion));
+        let feedback_done = PromptState {
+            feedback_card_done: true,
+            ..PromptState::default()
+        };
+        assert_eq!(
+            choose_card(&feedback_done, false, 30),
+            Some(HomeCard::UsageQuestion)
+        );
+        // Answered, or switched on in Settings first: nothing left to ask.
+        assert_eq!(choose_card(&answered(), false, 0), None);
+        assert_eq!(choose_card(&fresh, true, 0), None);
+        assert_eq!(choose_card(&feedback_done, true, 30), None);
     }
 
     #[test]
