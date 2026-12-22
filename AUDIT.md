@@ -509,12 +509,18 @@ Run them with `cd daemon && cargo test`.
   `TENBY10_HOME` — see [env.rs](daemon/src/env.rs). On Windows that is `%USERPROFILE%\.tenby10\`, and
   the folder has the permissions of the user's profile; the app sets none of its own there.
 - **Data from earlier Windows builds moves there.** Windows builds up to v0.11.0 used `\tmp\.tenby10\`
-  on the current drive, normally `C:`, where other accounts on the same computer can usually open it.
+  on the current drive, normally `C:`, where other accounts on the same computer can usually read and
+  change it, settings included
+  ([GHSA-388p-m7qx-q3w9](https://github.com/pivotalpoint-io/tenby10/security/advisories/GHSA-388p-m7qx-q3w9)).
   The first start of a later build copies this account's files into the profile and then deletes the
   old ones ([data_move.rs](daemon/src/data_move.rs)). It never overwrites a folder already in the
   profile, and it neither takes nor deletes files owned by another account. If the copy can't finish,
   the app keeps using the old folder and tries again on the next start. Locked by the `tests` module
   in the same file.
+- **The move keeps your settings as they were.** If another account changed `config.json` in the old
+  folder, the change comes along. The one to check is `llm_base_url`, "API Base URL" in Settings: it
+  decides where your AI provider key, app names and window titles are sent (§2 item 2). The advisory
+  lists what to do.
 - Slot summaries are hash-chained with SHA-256 over a **canonical payload covering every stored
   field** (score, segments, keystrokes, clicks, app categories, LLM reasoning hash, **effective-config
   hash**, parent link) — `canonical_slot_payload` in [db.rs](daemon/src/db.rs). Hand-editing *any* field
