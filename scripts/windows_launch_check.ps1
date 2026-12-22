@@ -28,6 +28,9 @@ $StayUp = 20                   # seconds; two rounds of the window's own 10-seco
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $Descendants = [Windows.Automation.TreeScope]::Descendants
+Add-Type -Namespace LaunchCheck -Name User32 -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+'@
 
 # HOME is set in some CI shells but not for an app opened from the Start menu.
 Remove-Item Env:HOME -ErrorAction SilentlyContinue
@@ -116,8 +119,13 @@ function Wait-For([scriptblock]$Condition, [int]$Seconds) {
   $true
 }
 
+# Held on to, because once this window is hidden the process reports another one as its main
+# window: an empty one the app uses internally.
+$handle = $app.MainWindowHandle
+function Test-Visible { [LaunchCheck.User32]::IsWindowVisible($handle) }
+
 (Get-Window).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
-if (-not (Wait-For { -not (Get-Window) } 15)) { Complete-Check 'the window did not close' }
+if (-not (Wait-For { -not (Test-Visible) } 15)) { Complete-Check 'the window did not close' }
 if ($app.HasExited) { Complete-Check "closing the window ended the app: $(Get-Ending)" }
 Write-Host 'The window closed and the app kept running.'
 
@@ -128,6 +136,6 @@ if (-not $second.WaitForExit(30000)) {
   Complete-Check 'starting the app again left a second copy running'
 }
 if ($second.ExitCode -ne 0) { Complete-Check "starting the app again ended with exit code $($second.ExitCode)" }
-if (-not (Wait-For { Test-Evidence } 15)) { Complete-Check 'starting the app again did not bring the window back' }
+if (-not (Wait-For { Test-Visible } 15)) { Complete-Check 'starting the app again did not bring the window back' }
 Write-Host 'Starting the app again brought its window back.'
 Complete-Check ''
