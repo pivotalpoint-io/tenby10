@@ -1402,6 +1402,7 @@ async function checkPermissionsStatus() {
 async function checkCaptureHealth() {
   try {
     const health = await invoke("get_capture_health");
+    showHiddenInputBanner(health.hidden_input_app);
 
     const inputStatus = document.getElementById("health-input-status");
     const inputDetail = document.getElementById("health-input-detail");
@@ -1440,6 +1441,29 @@ async function checkCaptureHealth() {
     console.error("Failed to check capture health:", err);
   }
 }
+
+// Windows keeps typing and clicks in a program with higher rights from tenby10, so work
+// there looks idle. Names the program; "Got it" hides the notice until another one is named.
+let hiddenInputDismissedFor = null;
+
+function showHiddenInputBanner(app) {
+  const banner = document.getElementById("hidden-input-banner");
+  const message = document.getElementById("hidden-input-message");
+  if (!banner || !message) return;
+  if (!app) hiddenInputDismissedFor = null;
+  const show = Boolean(app) && app !== hiddenInputDismissedFor;
+  if (show) {
+    message.innerText = `Work in ${app} isn't counted while it runs as administrator, because Windows hides typing and clicks there. If you can, open it normally.`;
+  }
+  banner.dataset.app = app || "";
+  banner.style.display = show ? "flex" : "none";
+}
+
+document.getElementById("hidden-input-dismiss-btn")?.addEventListener("click", () => {
+  const banner = document.getElementById("hidden-input-banner");
+  hiddenInputDismissedFor = banner.dataset.app;
+  banner.style.display = "none";
+});
 
 // `isGranted` is a boolean, or the string "stale" for a permission the OS reports
 // as granted while a real capture attempt just failed (issue #6).

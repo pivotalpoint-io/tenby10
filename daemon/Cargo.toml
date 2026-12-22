@@ -35,9 +35,10 @@ core-graphics = "0.25"
 core-foundation = "0.10"
 
 [target.'cfg(target_os = "windows")'.dependencies]
-# winuser: the low-level hooks. The rest: who owns a file, asked when existing data moves
-# into the user's profile (data_move.rs).
+# winuser: the low-level hooks. sysinfoapi: the clock last input is measured against
+# (hidden_input.rs). The rest: who owns a file, asked when existing data moves into the
+# user's profile (data_move.rs), and which rights a program has (hidden_input.rs).
 winapi = { version = "0.3", features = [
-    "accctrl", "aclapi", "handleapi", "processthreadsapi", "securitybaseapi", "winbase",
-    "winerror", "winnt", "winuser",
+    "accctrl", "aclapi", "handleapi", "processthreadsapi", "securitybaseapi", "sysinfoapi",
+    "winbase", "winerror", "winnt", "winuser",
 ] }

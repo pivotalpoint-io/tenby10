@@ -90,6 +90,10 @@ and record the *timing gap* between presses (for bot detection), never *what* wa
   `CGEventTap` reading only `kCGEventSourceStateID`, on Windows low-level hooks reading only the
   injected-event flag — classifies each event as real-hardware vs. software-injected and counts them.
   It never reads the key value either, and passes every event through unchanged.
+- **Windows keeps some input from tenby10.** Typing and clicks in a program that runs as administrator
+  never reach these hooks, so those minutes are stored with zero input and no estimate is made. The app
+  names the program on its home screen ([hidden_input.rs](daemon/src/hidden_input.rs)). To notice it,
+  tenby10 asks Windows which rights the front program has and when input last arrived, not what it was.
 
 An auditor should confirm there is **no** branch anywhere that reads the key value. Grep recipe in
 [How to verify](#how-to-verify).

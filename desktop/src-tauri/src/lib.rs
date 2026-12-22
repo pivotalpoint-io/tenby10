@@ -57,6 +57,8 @@ struct CaptureHealth {
     /// Window titles are coming back with real values. On macOS a withheld Screen
     /// Recording grant blanks them (`kCGWindowName`), which no TCC preflight reports.
     window_titles_ok: bool,
+    /// The program whose typing and clicks Windows last kept from tenby10, if any.
+    hidden_input_app: Option<String>,
 }
 
 mod feedback;
@@ -1096,6 +1098,7 @@ async fn get_capture_health(
         input_recently_seen: (0..=5_000).contains(&input_idle_ms),
         input_idle_ms,
         window_titles_ok,
+        hidden_input_app: state.hidden_input_app.lock().unwrap().clone(),
     })
 }
 
