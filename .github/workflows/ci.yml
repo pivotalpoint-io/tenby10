@@ -19,10 +19,14 @@ env:
 # get, and GitHub cancels a job that waits 15 minutes. The checks in release.yml do the same,
 # so no workflow runs the tests on Apple silicon; the pre-commit hook does on such a Mac.
 # The label is a fixed version, so it needs a bump by hand in both files.
+#
+# Without a limit, GitHub lets a job that hangs run for six hours. A run without a cache takes
+# up to 18 minutes. Waiting for a runner does not count.
 jobs:
   daemon-ci:
     name: Daemon CI
     runs-on: macos-26-intel
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: daemon
@@ -53,6 +57,7 @@ jobs:
   daemon-ci-windows:
     name: Daemon CI (Windows)
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: daemon
@@ -84,6 +89,7 @@ jobs:
   desktop-ci:
     name: Desktop CI
     runs-on: macos-26-intel
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: desktop/src-tauri
@@ -117,6 +123,7 @@ jobs:
   desktop-ci-windows:
     name: Desktop CI (Windows)
     runs-on: windows-latest
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: desktop/src-tauri

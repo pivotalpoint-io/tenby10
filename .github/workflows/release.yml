@@ -28,6 +28,7 @@ jobs:
   daemon-test:
     name: Daemon Quality Check
     runs-on: macos-26-intel
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: daemon
@@ -52,6 +53,7 @@ jobs:
   desktop-test:
     name: Desktop Quality Check
     runs-on: macos-26-intel
+    timeout-minutes: 30
     defaults:
       run:
         working-directory: desktop/src-tauri
