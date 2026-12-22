@@ -6,6 +6,10 @@
 # app, and the app is still up and showing it a little later. Fails when the app ends, or
 # when that never appears.
 #
+# Then it closes the window, which only hides it, and starts the app again as a click on its
+# icon does. The copy already running has to bring its window back, and the new one has to
+# end.
+#
 # What it looks for is the "Connect this computer" button. The page starts with it hidden
 # (`connect-row` in desktop/src/index.html), and main.js shows it once `get_agent_status`
 # has answered that this computer is not paired, which a fresh install never is.
@@ -24,6 +28,9 @@ $StayUp = 20                   # seconds; two rounds of the window's own 10-seco
 
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes
 $Descendants = [Windows.Automation.TreeScope]::Descendants
+Add-Type -Namespace LaunchCheck -Name User32 -MemberDefinition @'
+[DllImport("user32.dll")] public static extern bool IsWindowVisible(IntPtr window);
+'@
 
 # HOME is set in some CI shells but not for an app opened from the Start menu.
 Remove-Item Env:HOME -ErrorAction SilentlyContinue
@@ -76,7 +83,7 @@ function Complete-Check([string]$Problem) {
     Write-Host "::error::Windows launch check failed: $Problem"
     exit 1
   }
-  Write-Host 'Passed: the app started, its window called the app, and it stayed up.'
+  Write-Host 'Passed: the app started, its window called the app, it stayed up, and starting it again brought the window back.'
   exit 0
 }
 
@@ -102,4 +109,33 @@ if (-not (Test-Evidence)) {
   Start-Sleep 2 # once more, in case the first read met a refresh
   if (-not (Test-Evidence)) { Complete-Check "the window stopped showing #$ElementId within $StayUp seconds" }
 }
+
+function Wait-For([scriptblock]$Condition, [int]$Seconds) {
+  $wait = [Diagnostics.Stopwatch]::StartNew()
+  while (-not (& $Condition)) {
+    if ($wait.Elapsed.TotalSeconds -gt $Seconds) { return $false }
+    Start-Sleep -Milliseconds 250
+  }
+  $true
+}
+
+# Held on to, because once this window is hidden the process reports another one as its main
+# window: an empty one the app uses internally.
+$handle = $app.MainWindowHandle
+function Test-Visible { [LaunchCheck.User32]::IsWindowVisible($handle) }
+
+(Get-Window).GetCurrentPattern([Windows.Automation.WindowPattern]::Pattern).Close()
+if (-not (Wait-For { -not (Test-Visible) } 15)) { Complete-Check 'the window did not close' }
+if ($app.HasExited) { Complete-Check "closing the window ended the app: $(Get-Ending)" }
+Write-Host 'The window closed and the app kept running.'
+
+$second = Start-Process $Exe -PassThru
+$null = $second.Handle
+if (-not $second.WaitForExit(30000)) {
+  taskkill /pid $second.Id /t /f | Out-Null
+  Complete-Check 'starting the app again left a second copy running'
+}
+if ($second.ExitCode -ne 0) { Complete-Check "starting the app again ended with exit code $($second.ExitCode)" }
+if (-not (Wait-For { Test-Visible } 15)) { Complete-Check 'starting the app again did not bring the window back' }
+Write-Host 'Starting the app again brought its window back.'
 Complete-Check ''

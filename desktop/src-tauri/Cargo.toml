@@ -29,6 +29,10 @@ reqwest = { version = "0.13", features = ["json"] }
 fs2 = "0.4.3"
 chrono = "0.4"
 
+# The named event that brings the window back when the app is started again (reopen.rs).
+[target.'cfg(target_os = "windows")'.dependencies]
+winapi = { version = "0.3", features = ["handleapi", "synchapi", "winbase", "winnt", "winuser"] }
+
 [dev-dependencies]
 # Only so the settings-save tests can swap in the in-memory mock credential store.
 # Must track the version `daemon` uses, or `set_default_credential_builder` would be

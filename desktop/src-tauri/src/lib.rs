@@ -65,6 +65,8 @@ mod feedback;
 mod home_prompts;
 mod links;
 mod platform;
+#[cfg(target_os = "windows")]
+mod reopen;
 mod update_check;
 mod usage_report;
 
@@ -83,7 +85,7 @@ struct TodayMetrics {
 }
 
 /// Brings the main window back from hidden or minimized and gives it focus. Shared by
-/// the tray's "Show Dashboard" item and the macOS Dock icon.
+/// the tray's "Show Dashboard" item, the macOS Dock icon and a second start on Windows.
 fn show_main_window(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
@@ -1146,15 +1148,22 @@ pub fn run() {
 
     use fs2::FileExt;
     if lock_file.try_lock_exclusive().is_err() {
+        // Two copies would write to one database, so this one always exits.
+        #[cfg(target_os = "windows")]
+        if reopen::request_window(&app_home) {
+            println!("tenby10 is already running. Showing its window.");
+            std::process::exit(0);
+        }
         eprintln!("[ERROR] Another instance of tenby10 is already running in this environment.");
-        // In a real app, we might want to focus the existing window here,
-        // but for now, we just exit to prevent database corruption.
         std::process::exit(1);
     }
 
     // Keep lock_file alive for the duration of the process
     // We can do this by leaking it or moving it into the Tauri state
     Box::leak(Box::new(lock_file));
+
+    #[cfg(target_os = "windows")]
+    let reopen_requests = reopen::ReopenRequests::listen(&app_home);
 
     // Bootstrap the background telemetry daemon
 
@@ -1326,6 +1335,17 @@ pub fn run() {
                     _ => {}
                 })
                 .build(app)?;
+
+            // Starting the app again while it runs brings its window back (reopen.rs).
+            #[cfg(target_os = "windows")]
+            if let Some(requests) = reopen_requests {
+                let handle = app.handle().clone();
+                thread::spawn(move || {
+                    while requests.wait() {
+                        show_main_window(&handle);
+                    }
+                });
+            }
 
             tauri::async_runtime::spawn(update_check::run(
                 app.handle().clone(),
